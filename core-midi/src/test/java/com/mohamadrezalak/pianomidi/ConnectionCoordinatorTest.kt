@@ -43,8 +43,9 @@ class ConnectionCoordinatorTest {
         c.onDeviceAdded(1, 110, 0L)
         // USB در حال flapping: چند باره وصل/قطع می‌شود.
         c.onDeviceRemoved(1)
+        // بعد از قطع، پنجرهٔ پایداری از نو شروع می‌شود (محافظه‌کارانه و درست‌تر).
         val again = c.onDeviceAdded(1, 110, 50L)
-        assertEquals(ConnectionCoordinator.Action.WaitForStability(1, debounce - 50), again)
+        assertEquals(ConnectionCoordinator.Action.WaitForStability(1, debounce), again)
     }
 
     @Test
@@ -129,6 +130,21 @@ class ConnectionCoordinatorTest {
     }
 
     @Test
+    fun `device removed while opening invalidates the generation`() {
+        // باگ واقعی: اگر دستگاه قبل از پاسخ openDevice قطع شود، پاسخ دیررس نباید وصل کند.
+        val c = coordinator()
+        c.onDeviceAdded(1, 110, 0L)
+        val action = c.onStable(1) as ConnectionCoordinator.Action.ConnectNow
+        assertTrue(c.isCurrent(action.generation))
+
+        c.onDeviceRemoved(1)
+
+        assertFalse("نسل باید باطل شود", c.isCurrent(action.generation))
+        assertFalse(c.onConnected(1, 110, action.generation))
+        assertNull(c.activeDeviceId)
+    }
+
+    @Test
     fun `disconnect invalidates in-flight work`() {
         val c = coordinator()
         c.onDeviceAdded(1, 110, 0L)
@@ -136,7 +152,8 @@ class ConnectionCoordinatorTest {
         c.onDeviceRemoved(1)
         assertFalse(c.isCurrent(action.generation))
         // دستگاه دیگری که در راه است هم باید از نو شروع کند.
-        c.onDeviceAdded(2, 90, 400L)
+        val next = c.onDeviceAdded(2, 90, 400L)
+        assertEquals(ConnectionCoordinator.Action.WaitForStability(2, debounce), next)
         assertTrue(c.isDebounceEnabled)
     }
 }

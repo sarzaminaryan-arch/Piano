@@ -91,15 +91,23 @@ class ConnectionCoordinator(
         return true
     }
 
-    /** دستگاه قطع شد (کابل کشیده شد). */
+    /**
+     * دستگاه قطع شد (کابل کشیده شد).
+     *
+     * نسل در هر دو حالت باطل می‌شود: چه اتصال برقرار بوده، چه فقط در حال باز شدن بوده.
+     * در غیر این صورت پاسخ دیررسِ `openDevice` می‌توانست دستگاهی را «وصل» کند که دیگر آنجا نیست.
+     */
     fun onDeviceRemoved(deviceId: Int): Boolean {
-        if (pendingDeviceId == deviceId) pendingDeviceId = null
-        if (connectedDeviceId == deviceId) {
+        val wasPending = pendingDeviceId == deviceId
+        if (wasPending) pendingDeviceId = null
+        val wasConnected = connectedDeviceId == deviceId
+        if (wasConnected) {
             connectedDeviceId = null
             connectedScore = Int.MIN_VALUE
-            // نسل را باطل کن تا هر پاسخ دیررس نادیده گرفته شود.
+        }
+        if (wasPending || wasConnected) {
             generation++
-            return true
+            return wasConnected
         }
         return false
     }
