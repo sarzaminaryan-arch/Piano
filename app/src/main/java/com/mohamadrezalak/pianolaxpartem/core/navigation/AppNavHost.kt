@@ -4,16 +4,15 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.mohamadrezalak.pianolaxpartem.feature.home.HomeScreen
 
 private const val HOME_ROUTE = "home"
 
 /**
- * مسیرهای اپ: صفحهٔ اصلی + یک صفحه برای هر بخش ثبت‌شده در [FeatureRegistry].
+ * مسیرها از روی [FeatureRegistry] ساخته می‌شوند؛ این فایل هیچ بخش مشخصی (feature) را
+ * نمی‌شناسد. به همین دلیل با اضافه یا جابه‌جا شدن یک بخش، اینجا تغییری لازم نیست.
  *
- * تنها وابستگی این فایل به بخش‌ها، صفحهٔ اصلی است (که خودش از رجیستری ساخته می‌شود)؛
- * بقیهٔ صفحه‌ها از روی [FeatureRegistry] ساخته می‌شوند، پس این فایل با اضافه شدن بخش تازه
- * عوض نمی‌شود.
+ * صفحه‌ها خودشان `SectionScaffold` دارند (عنوان + دکمهٔ بازگشت). `SectionScaffold` یک
+ * `LazyColumn` است، پس اسکرول اینجا لازم نیست و عمداً گذاشته نشده.
  */
 @Composable
 fun AppNavHost() {
@@ -21,8 +20,8 @@ fun AppNavHost() {
 
     NavHost(navController = navController, startDestination = HOME_ROUTE) {
         composable(HOME_ROUTE) {
-            HomeScreen(
-                sections = FeatureRegistry.modules.map { it.section },
+            // صفحهٔ اصلی از همان رجیستری ساخته می‌شود، نه از یک ایمپورت مستقیم.
+            FeatureRegistry.homeContent(
                 onOpenSection = { section ->
                     navController.navigate(section.route) { launchSingleTop = true }
                 },

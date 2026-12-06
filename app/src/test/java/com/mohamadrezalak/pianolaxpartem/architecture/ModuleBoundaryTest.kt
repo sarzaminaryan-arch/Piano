@@ -55,13 +55,12 @@ class ModuleBoundaryTest {
     }
 
     @Test
-    fun `core navigation does not depend on concrete feature screens`() {
-        // AppNavHost فقط باید از رجیستری استفاده کند، نه از صفحه‌های مشخص.
+    fun `navigation does not import any feature`() {
+        // ناوبری باید فقط از FeatureRegistry کار کند. اگر اینجا ایمپورتی اضافه شد،
+        // یعنی یک بخش دوباره به ناوبری گره خورده است.
         val navHost = File(appSource, "com/mohamadrezalak/pianolaxpartem/core/navigation/AppNavHost.kt")
-        // صفحهٔ اصلی تنها استثناست: خودش از فهرست رجیستری ساخته می‌شود و باید نقطهٔ شروع باشد.
-        val allowed = ".feature.home.HomeScreen"
         val violations = importLines(navHost)
-            .filter { (_, line) -> line.contains(".feature.") && !line.contains(allowed) }
+            .filter { (_, line) -> line.contains(".feature.") }
             .map { (n, line) -> "AppNavHost.kt:$n $line" }
         assertTrue("ناوبری باید از FeatureRegistry کار کند:\n${report(violations)}", violations.isEmpty())
     }
