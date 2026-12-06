@@ -54,6 +54,8 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
     val healthItems by container.healthRunner.items.collectAsStateWithLifecycle()
     val healthRunning by container.healthRunner.running.collectAsStateWithLifecycle()
     val logLines by container.diagnosticsLog.lines.collectAsStateWithLifecycle()
+    val midiStats by container.pianoConnection.stats.collectAsStateWithLifecycle()
+    val logStats by container.diagnosticsLog.stats.collectAsStateWithLifecycle()
 
     val deviceRows = remember { DeviceInfoProvider.collect(context) }
     val none = stringResource(R.string.value_none)
@@ -88,6 +90,52 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
             InfoLine(
                 label = stringResource(R.string.diag_piano_last_error),
                 value = connection.lastError ?: none,
+            )
+        }
+
+        // شمارنده‌های خام MIDI: برای تشخیص «کابل وصل است ولی نت نمی‌آید».
+        InfoCard(title = stringResource(R.string.diag_midi_title)) {
+            InfoLine(
+                label = stringResource(R.string.diag_midi_bytes),
+                value = midiStats.bytesReceived.toFaDigits(),
+            )
+            InfoLine(
+                label = stringResource(R.string.diag_midi_messages),
+                value = midiStats.messagesReceived.toFaDigits(),
+            )
+            InfoLine(
+                label = stringResource(R.string.diag_midi_active_sensing),
+                value = midiStats.activeSensing.toFaDigits(),
+            )
+            InfoLine(
+                label = stringResource(R.string.diag_midi_notes),
+                value = stringResource(
+                    R.string.diag_midi_note_counts,
+                    midiStats.noteOn.toFaDigits(),
+                    midiStats.noteOff.toFaDigits(),
+                ),
+            )
+            InfoLine(
+                label = stringResource(R.string.diag_midi_timestamps),
+                value = stringResource(
+                    R.string.diag_midi_timestamp_value,
+                    midiStats.invalidTimestamps.toFaDigits(),
+                ),
+            )
+            if (midiStats.isAliveButSilent) {
+                Text(
+                    text = stringResource(R.string.diag_midi_alive_silent),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            InfoLine(
+                label = stringResource(R.string.diag_log_stats),
+                value = stringResource(
+                    R.string.diag_log_stats_value,
+                    logStats.written.toFaDigits(),
+                    logStats.dropped.toFaDigits(),
+                ),
             )
         }
 

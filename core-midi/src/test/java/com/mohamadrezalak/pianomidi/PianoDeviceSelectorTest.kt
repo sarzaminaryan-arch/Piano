@@ -1,4 +1,4 @@
-package com.mohamadrezalak.pianolaxpartem.core.piano
+package com.mohamadrezalak.pianomidi
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

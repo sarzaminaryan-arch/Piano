@@ -56,6 +56,8 @@ android {
 dependencies {
     // منطق موسیقی و مدل‌های مشترک نت (ماژول Kotlin خالص).
     implementation(project(":core-music"))
+    implementation(project(":core-log"))
+    implementation(project(":core-midi"))
 
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
@@ -64,6 +66,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.coroutines.android)
 

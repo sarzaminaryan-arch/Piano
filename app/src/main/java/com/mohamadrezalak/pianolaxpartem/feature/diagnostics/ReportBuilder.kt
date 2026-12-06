@@ -29,6 +29,20 @@ object ReportBuilder {
         sb.appendLine(context.getString(R.string.diag_piano_device) + ": " + (connection.deviceName ?: none))
         sb.appendLine(context.getString(R.string.diag_piano_notes_count) + ": " + input.pianoNoteCount)
         sb.appendLine(context.getString(R.string.diag_piano_last_error) + ": " + (connection.lastError ?: none))
+
+        // شمارنده‌های خام: برای تشخیص اتصال سالمِ بی‌حرکت از اتصال قطع.
+        val midi = container.pianoConnection.stats.value
+        sb.appendLine("midi_bytes_received: " + midi.bytesReceived)
+        sb.appendLine("midi_messages: " + midi.messagesReceived)
+        sb.appendLine("midi_note_on: " + midi.noteOn)
+        sb.appendLine("midi_note_off: " + midi.noteOff)
+        sb.appendLine("midi_active_sensing: " + midi.activeSensing)
+        sb.appendLine("midi_invalid_timestamps: " + midi.invalidTimestamps)
+        sb.appendLine("midi_port_open: " + midi.portOpen)
+        sb.appendLine("midi_last_message_at: " + midi.lastMessageAtMs)
+        val logStats = container.diagnosticsLog.stats.value
+        sb.appendLine("log_lines_written: " + logStats.written)
+        sb.appendLine("log_lines_dropped: " + logStats.dropped)
         sb.appendLine()
 
         sb.appendLine("--- " + context.getString(R.string.diag_health_title) + " ---")

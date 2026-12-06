@@ -70,6 +70,8 @@ class ModuleBoundaryTest {
         val forbidden = listOf(
             "com.mohamadrezalak.pianolaxpartem.feature.piano.NoteInputHub",
             "com.mohamadrezalak.pianolaxpartem.feature.theory.NoteNaming",
+            "com.mohamadrezalak.pianolaxpartem.core.log.",
+            "com.mohamadrezalak.pianolaxpartem.core.piano.MidiParser",
         )
         val violations = kotlinFiles(appSource).flatMap { file ->
             val text = file.readText()

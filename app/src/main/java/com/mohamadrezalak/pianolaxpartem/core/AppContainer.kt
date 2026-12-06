@@ -4,10 +4,10 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.mohamadrezalak.pianolaxpartem.core.health.HealthRunner
-import com.mohamadrezalak.pianolaxpartem.core.log.DiagnosticsLog
 import com.mohamadrezalak.pianolaxpartem.core.navigation.FeatureRegistry
 import com.mohamadrezalak.pianolaxpartem.core.piano.PianoConnectionManager
 import com.mohamadrezalak.pianolaxpartem.core.settings.SettingsRepository
+import com.mohamadrezalak.pianolog.DiagnosticsLog
 import com.mohamadrezalak.pianomusic.NoteInputHub
 
 /**

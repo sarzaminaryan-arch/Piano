@@ -1,4 +1,4 @@
-package com.mohamadrezalak.pianolaxpartem.core.log
+package com.mohamadrezalak.pianolog
 
 /** هر کرش را قبل از بسته شدن اپ در فایل گزارش می‌نویسد و بعد کار را به هندلر قبلی می‌سپارد. */
 object CrashHandler {

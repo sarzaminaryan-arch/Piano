@@ -1,4 +1,4 @@
-package com.mohamadrezalak.pianolaxpartem.core.piano
+package com.mohamadrezalak.pianomidi
 
 /** پیام‌های MIDI که اپ به آن‌ها اهمیت می‌دهد. بقیهٔ پیام‌ها (Aftertouch و…) نادیده گرفته می‌شوند. */
 sealed interface MidiMessage {
@@ -41,6 +41,10 @@ sealed interface MidiMessage {
  */
 class MidiParser(private val onMessage: (MidiMessage) -> Unit) {
 
+    /** تعداد پیام‌های لحظه‌ای Real-Time (مثل Active Sensing یاماها) که نادیده گرفته شده‌اند. */
+    var realTimeMessages: Long = 0L
+        private set
+
     private var status = 0
     private var inSysEx = false
     private var dataCount = 0
@@ -54,7 +58,10 @@ class MidiParser(private val onMessage: (MidiMessage) -> Unit) {
             i++
             when {
                 // Real-Time: هر جا و بین هر بایتی می‌آید؛ هیچ حالتی را عوض نمی‌کند.
-                b >= 0xF8 -> continue
+                b >= 0xF8 -> {
+                    realTimeMessages++
+                    continue
+                }
 
                 // SysEx و System Common: وضعیت قبلی پاک می‌شود.
                 b >= 0xF0 -> {
@@ -87,6 +94,7 @@ class MidiParser(private val onMessage: (MidiMessage) -> Unit) {
         status = 0
         inSysEx = false
         dataCount = 0
+        realTimeMessages = 0L
     }
 
     private fun expectedDataBytes(statusByte: Int): Int = when (statusByte and 0xF0) {

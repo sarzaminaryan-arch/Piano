@@ -1,4 +1,4 @@
-package com.mohamadrezalak.pianolaxpartem.core.piano
+package com.mohamadrezalak.pianomidi
 
 /**
  * یک دستگاه MIDI قابل‌اتصال، جدا از کلاس‌های اندروید تا انتخاب دستگاه قابل تست باشد.

@@ -1,4 +1,4 @@
-package com.mohamadrezalak.pianolaxpartem.core.piano
+package com.mohamadrezalak.pianomidi
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -160,5 +160,105 @@ class MidiParserTest {
         val messages = parse(0x90, 127, 1)
         assertFalse(messages.isEmpty())
         assertEquals(127, (messages.first() as MidiMessage.NoteOn).note)
+    }
+
+    // ------------------------------------------------------------------
+    // سناریوهای بافر واقعی USB (طبق دستور: چند پیام در یک بافر، پیام قطع‌شده بین دو بافر)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `many messages arrive in one usb buffer`() {
+        // یک بافر معمولی: سه نت، یک پدال و Active Sensing لابه‌لای آن‌ها.
+        val messages = parse(
+            0x90, 48, 100,   // C3 on
+            0xFE,
+            0x90, 52, 95,    // E3 on
+            0x90, 55, 90,    // G3 on
+            0xB0, 64, 127,   // سوستین پایین
+            0xFE,
+        )
+        assertEquals(
+            listOf(
+                MidiMessage.NoteOn(0, 48, 100),
+                MidiMessage.NoteOn(0, 52, 95),
+                MidiMessage.NoteOn(0, 55, 90),
+                MidiMessage.ControlChange(0, MidiMessage.CC_SUSTAIN, 127),
+            ),
+            messages,
+        )
+    }
+
+    @Test
+    fun `message split in the middle of its data bytes is completed from the next buffer`() {
+        val out = mutableListOf<MidiMessage>()
+        val parser = MidiParser { out += it }
+        // بافر اول: وضعیت + بایت اول داده
+        feed(parser, 0x90, 60)
+        // بافر دوم: بایت دوم داده + نت بعدی کامل
+        feed(parser, 100, 0x90, 62, 90)
+        assertEquals(
+            listOf(MidiMessage.NoteOn(0, 60, 100), MidiMessage.NoteOn(0, 62, 90)),
+            out,
+        )
+    }
+
+    @Test
+    fun `running status survives a buffer boundary`() {
+        val out = mutableListOf<MidiMessage>()
+        val parser = MidiParser { out += it }
+        feed(parser, 0x90, 60, 90)      // وضعیت + نت کامل
+        feed(parser, 62, 90, 64, 90)    // بدون تکرار وضعیت، در بافر بعدی
+        assertEquals(
+            listOf(
+                MidiMessage.NoteOn(0, 60, 90),
+                MidiMessage.NoteOn(0, 62, 90),
+                MidiMessage.NoteOn(0, 64, 90),
+            ),
+            out,
+        )
+    }
+
+    @Test
+    fun `sysex split across two buffers does not leak data bytes`() {
+        val out = mutableListOf<MidiMessage>()
+        val parser = MidiParser { out += it }
+        feed(parser, 0xF0, 0x7E, 0x7F)   // SysEx نیمه‌کاره
+        feed(parser, 0x09, 0x01, 0xF7)   // ادامه + پایان SysEx
+        feed(parser, 0x90, 72, 80)       // نت واقعی
+        assertEquals(listOf(MidiMessage.NoteOn(0, 72, 80)), out)
+    }
+
+    @Test
+    fun `active sensing counter only counts real time bytes`() {
+        val parser = MidiParser { }
+        feed(parser, 0xFE, 0xFE, 0xF8, 0x90, 60, 90, 0xFE)
+        // 0xFE دو بار + 0xF8 + 0xFE = ۴ پیام Real-Time
+        assertEquals(4L, parser.realTimeMessages)
+    }
+
+    @Test
+    fun `reset clears the real time counter too`() {
+        val parser = MidiParser { }
+        feed(parser, 0xFE, 0xFE)
+        parser.reset()
+        assertEquals(0L, parser.realTimeMessages)
+    }
+
+    @Test
+    fun `empty buffer is harmless`() {
+        val parser = MidiParser { }
+        parser.feed(ByteArray(0))
+        feed(parser, 0x90, 60, 90)
+        assertEquals(0L, parser.realTimeMessages)
+    }
+
+    @Test
+    fun `offset and count slice is respected`() {
+        // بسته‌های MIDI اغلب دادهٔ اضافی قبل/بعد دارند؛ فقط بازهٔ داده‌شده باید خوانده شود.
+        val out = mutableListOf<MidiMessage>()
+        val parser = MidiParser { out += it }
+        val buffer = byteArrayOf(0x00, 0x90.toByte(), 60, 90, 0x00)
+        parser.feed(buffer, offset = 1, count = 3)
+        assertEquals(listOf(MidiMessage.NoteOn(0, 60, 90)), out)
     }
 }

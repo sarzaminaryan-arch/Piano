@@ -17,3 +17,5 @@ dependencyResolutionManagement {
 rootProject.name = "piano_laxpartem"
 include(":app")
 include(":core-music")
+include(":core-log")
+include(":core-midi")

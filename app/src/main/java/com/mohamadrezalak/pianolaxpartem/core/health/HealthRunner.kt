@@ -2,7 +2,7 @@ package com.mohamadrezalak.pianolaxpartem.core.health
 
 import android.content.Context
 import androidx.annotation.StringRes
-import com.mohamadrezalak.pianolaxpartem.core.log.DiagnosticsLog
+import com.mohamadrezalak.pianolog.DiagnosticsLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

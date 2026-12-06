@@ -88,6 +88,17 @@
     <string name="diag_piano_device">نام دستگاه</string>
     <string name="diag_piano_notes_count">نت‌های دریافتی از پیانو</string>
     <string name="diag_piano_last_error">آخرین خطای اتصال</string>
+    <string name="diag_midi_title">شمارنده‌های MIDI</string>
+    <string name="diag_midi_bytes">بایت‌های دریافتی</string>
+    <string name="diag_midi_messages">پیام‌های MIDI</string>
+    <string name="diag_midi_active_sensing">پیام Active Sensing (0xFE)</string>
+    <string name="diag_midi_notes">نت‌ها</string>
+    <string name="diag_midi_note_counts">%1$s زده‌شده / %2$s رهاشده</string>
+    <string name="diag_midi_timestamps">زمان‌های نامعتبر دستگاه</string>
+    <string name="diag_midi_timestamp_value">%1$s بار (از System.nanoTime استفاده شد)</string>
+    <string name="diag_midi_alive_silent">اتصال سالم است و داده می‌رسد، ولی هنوز نتی زده نشده.</string>
+    <string name="diag_log_stats">نوشتن لاگ</string>
+    <string name="diag_log_stats_value">%1$s خط نوشته شد · %2$s دور ریخته شد</string>
     <string name="diag_health_title">تست سلامت</string>
     <string name="diag_health_run">اجرای تست سلامت</string>
     <string name="diag_health_running">در حال بررسی…</string>

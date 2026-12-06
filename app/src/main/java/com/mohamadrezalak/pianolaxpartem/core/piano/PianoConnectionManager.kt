@@ -4,35 +4,44 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.midi.MidiDevice
 import android.media.midi.MidiDeviceInfo
+import android.media.midi.MidiInputPort
 import android.media.midi.MidiManager
 import android.media.midi.MidiOutputPort
 import android.media.midi.MidiReceiver
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
-import com.mohamadrezalak.pianolaxpartem.core.log.DiagnosticsLog
+import com.mohamadrezalak.pianolog.DiagnosticsLog
+import com.mohamadrezalak.pianomidi.ConnectionCoordinator
+import com.mohamadrezalak.pianomidi.MidiDeviceCandidate
+import com.mohamadrezalak.pianomidi.MidiMessage
+import com.mohamadrezalak.pianomidi.MidiParser
+import com.mohamadrezalak.pianomidi.MidiStats
+import com.mohamadrezalak.pianomidi.PianoDeviceSelector
 import com.mohamadrezalak.pianomusic.ConnectionState
 import com.mohamadrezalak.pianomusic.ConnectionStatus
 import com.mohamadrezalak.pianomusic.NoteInputHub
 import com.mohamadrezalak.pianomusic.NoteSource
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/**
- * وضعیت اتصال همان [ConnectionState] خالص در `core-music` است؛ این نام فقط برای
- * سازگاری با کد صفحه‌ها و تست‌های فعلی نگه داشته شده.
- */
+/** وضعیت اتصال همان [ConnectionState] خالص در `core-music` است. */
 typealias PianoConnectionState = ConnectionState
 
 /**
  * اتصال به پیانو از راه MIDI روی USB (و بلوتوث).
  *
- * - با شروع برنامه دستگاه‌های وصل‌شده را می‌یابد و به وصل/قطع شدن بعدی هم گوش می‌دهد؛
- *   کشیدن کابل و دوباره وصل کردن خودکار دوباره متصل می‌شود.
- * - همهٔ تغییر وضعیت‌ها روی نخ اصلی انجام می‌شود (Handler اصلی به سیستم داده شده)،
- *   فقط دریافت بایت‌های MIDI روی نخ مخصوص MIDI است که فقط به [NoteInputHub] می‌نویسد.
- * - این کلاس در سطح برنامه یک نمونه دارد و با بستن صفحه‌ها بسته نمی‌شود.
+ * - **یک ترد مدیریت:** همهٔ کارهای open/close روی یک [HandlerThread] انجام می‌شود، پس هرگز دو
+ *   openDevice هم‌زمان اجرا نمی‌شود و ترتیب درخواست‌ها حفظ می‌گردد.
+ * - **ضدِ flapping:** [ConnectionCoordinator] اتصال را تا پایدار شدن دستگاه (~۳۰۰ms) عقب
+ *   می‌اندازد و پاسخ‌های کهنه را با «شمارهٔ نسل» دور می‌ریزد.
+ * - **timestamp:** اگر `onSend` زمان معتبر بدهد از همان استفاده می‌شود، وگرنه
+ *   `System.nanoTime()`. زمان صفر یا خیلی قدیمی «نامعتبر» حساب می‌شود.
+ * - **Active Sensing:** پیام 0xFE شمرده و نادیده گرفته می‌شود؛ تعدادش در عیب‌یابی دیده می‌شود.
+ * - **لاگ غیرمسدودکننده:** نوشتن لاگ روی ترد جدا انجام می‌شود؛ ترد MIDI مسدود نمی‌شود.
  */
 class PianoConnectionManager(
     context: Context,
@@ -46,45 +55,63 @@ class PianoConnectionManager(
             null
         }
 
-    private val handler = Handler(Looper.getMainLooper())
+    /** ترد مدیریت: همهٔ open/close این‌جا اجرا می‌شوند. */
+    private val ioThread = HandlerThread("piano-midi-io").apply { start() }
+    private val ioHandler = Handler(ioThread.looper)
+
+    /** ترد اصلی برای به‌روزرسانی وضعیت و UI. */
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val coordinator = ConnectionCoordinator()
 
     private val _state = MutableStateFlow(
-        PianoConnectionState(
+        ConnectionState(
             status = if (midiManager == null) ConnectionStatus.UNSUPPORTED else ConnectionStatus.DISCONNECTED
         )
     )
-    val state: StateFlow<PianoConnectionState> = _state.asStateFlow()
+    val state: StateFlow<ConnectionState> = _state.asStateFlow()
+
+    private val _stats = MutableStateFlow(MidiStats())
+    /** شمارنده‌های عیب‌یابی: بایت/پیام دریافتی، Active Sensing، زمان‌های نامعتبر. */
+    val stats: StateFlow<MidiStats> = _stats.asStateFlow()
 
     private var started = false
-    private var activeDeviceId: Int? = null
     private var openDevice: MidiDevice? = null
     private var openPort: MidiOutputPort? = null
-    private var timeoutRunnable: Runnable? = null
-    private var activeScore = 0
+    private var openInputPort: MidiInputPort? = null
+    private var activeParser: MidiParser? = null
+    private var lastScore = 0
+
+    private val bytesReceived = AtomicLong()
+    private val messagesReceived = AtomicLong()
+    private val activeSensingCount = AtomicLong()
+    private val invalidTimestamps = AtomicLong()
+    private val noteOnCount = AtomicLong()
+    private val noteOffCount = AtomicLong()
+    private val lastSendAt = AtomicLong(0L)
 
     private val deviceCallback = object : MidiManager.DeviceCallback() {
         override fun onDeviceAdded(device: MidiDeviceInfo) {
             log.info(TAG, "MIDI device added: ${describe(device)}")
-            // بهترین دستگاه را دوباره حساب می‌کنیم؛ اگر از دستگاه فعلی بهتر بود، عوض می‌کنیم.
-            val best = scanExisting() ?: return
-            val currentId = activeDeviceId
-            if (currentId == null || best.id == currentId) {
-                connect(best)
-                return
-            }
-            if (PianoDeviceSelector.score(toCandidate(best)) > activeScore) {
-                log.info(TAG, "Switching to a better MIDI device: ${describe(best)}")
-                closeCurrent()
-                connect(best)
+            val id = device.id
+            val score = PianoDeviceSelector.score(toCandidate(device))
+            val action = coordinator.onDeviceAdded(id, score, System.currentTimeMillis())
+            when (action) {
+                is ConnectionCoordinator.Action.WaitForStability -> {
+                    ioHandler.postDelayed({ onStable(id) }, action.delayMs)
+                }
+                is ConnectionCoordinator.Action.ConnectNow -> connect(device, action.generation)
+                ConnectionCoordinator.Action.None -> Unit
             }
         }
 
         override fun onDeviceRemoved(device: MidiDeviceInfo) {
             log.info(TAG, "MIDI device removed: ${describe(device)}")
-            if (device.id == activeDeviceId) {
+            val wasActive = coordinator.onDeviceRemoved(device.id)
+            if (wasActive) {
                 closeCurrent()
-                _state.value = PianoConnectionState(status = ConnectionStatus.DISCONNECTED)
-                // اگر دستگاه دیگری وصل است به آن وصل شو.
+                publishDisconnected()
+                // شاید دستگاه دیگری هنوز وصل است؛ پایدار شدنش را از نو بسنج.
                 scanExisting()
             }
         }
@@ -100,7 +127,7 @@ class PianoConnectionManager(
         if (started) return
         started = true
         try {
-            manager.registerDeviceCallback(deviceCallback, handler)
+            manager.registerDeviceCallback(deviceCallback, mainHandler)
             log.info(TAG, "MIDI device callback registered")
         } catch (e: Throwable) {
             log.error(TAG, "Failed to register MIDI device callback", e)
@@ -110,7 +137,7 @@ class PianoConnectionManager(
         scanExisting()
     }
 
-    /** دکمهٔ «جست‌وجوی دوباره». فقط از نخ اصلی صدا زده شود. */
+    /** دکمهٔ «جست‌وجوی دوباره». */
     fun rescan() {
         if (midiManager == null) return
         val status = _state.value.status
@@ -124,23 +151,46 @@ class PianoConnectionManager(
     }
 
     /**
-     * دستگاه‌های وصل‌شده را می‌گردد و بهترینشان را برمی‌گرداند (بدون اتصال).
-     * اگر دستگاه مناسبی باشد و هنوز به چیزی وصل نیستیم، خودش اتصال را شروع می‌کند.
+     * دستگاه‌های وصل‌شده را می‌گردد و بهترینشان را برمی‌گرداند.
+     * اگر دستگاه مناسبی باشد، روند پایداری/اتصال را شروع می‌کند.
      */
     private fun scanExisting(): MidiDeviceInfo? {
         val manager = midiManager ?: return null
         return try {
             @Suppress("DEPRECATION")
             val infos = manager.devices ?: emptyArray()
-            val best = PianoDeviceSelector.pickBest(infos.map(::toCandidate))?.let { chosen ->
-                infos.firstOrNull { it.id == chosen.id }
+            val chosen = PianoDeviceSelector.pickBest(infos.map(::toCandidate))
+                ?: return null
+            val info = infos.firstOrNull { it.id == chosen.id } ?: return null
+            val action = coordinator.onDeviceAdded(
+                info.id,
+                PianoDeviceSelector.score(chosen),
+                System.currentTimeMillis(),
+            )
+            when (action) {
+                is ConnectionCoordinator.Action.WaitForStability ->
+                    ioHandler.postDelayed({ onStable(info.id) }, action.delayMs)
+                is ConnectionCoordinator.Action.ConnectNow -> connect(info, action.generation)
+                ConnectionCoordinator.Action.None -> Unit
             }
-            if (best != null && activeDeviceId == null) connect(best)
-            best
+            info
         } catch (e: Throwable) {
             log.error(TAG, "Scanning MIDI devices failed", e)
             null
         }
+    }
+
+    /** مهلت پایداری تمام شد. */
+    private fun onStable(deviceId: Int) {
+        val action = coordinator.onStable(deviceId)
+        if (action !is ConnectionCoordinator.Action.ConnectNow) return
+        val manager = midiManager ?: return
+        @Suppress("DEPRECATION")
+        val info = manager.devices?.firstOrNull { it.id == deviceId } ?: run {
+            coordinator.onConnectFailed(deviceId)
+            return
+        }
+        connect(info, action.generation)
     }
 
     private fun toCandidate(info: MidiDeviceInfo): MidiDeviceCandidate {
@@ -154,41 +204,36 @@ class PianoConnectionManager(
         )
     }
 
-    private fun connect(info: MidiDeviceInfo) {
+    private fun connect(info: MidiDeviceInfo, generation: Long) {
         val manager = midiManager ?: return
-        if (!PianoDeviceSelector.isUsable(toCandidate(info))) return
-        if (activeDeviceId != null) return // قبلاً به یک دستگاه وصل (یا در حال اتصال) هستیم
-
-        activeDeviceId = info.id
-        activeScore = PianoDeviceSelector.score(toCandidate(info))
-        _state.value = PianoConnectionState(
-            status = ConnectionStatus.CONNECTING,
-            deviceName = deviceName(info),
-        )
-        log.info(TAG, "Opening MIDI device: ${describe(info)}")
-        scheduleTimeout(info.id)
+        lastScore = PianoDeviceSelector.score(toCandidate(info))
+        _state.value = ConnectionState.connecting(deviceName(info))
+        log.info(TAG, "Opening MIDI device (gen=$generation): ${describe(info)}")
         try {
             manager.openDevice(
                 info,
-                MidiManager.OnDeviceOpenedListener { device -> onDeviceOpened(info, device) },
-                handler,
+                { device -> onDeviceOpened(info, device, generation) },
+                ioHandler,
             )
         } catch (e: Throwable) {
+            coordinator.onConnectFailed(info.id)
             fail("Could not open MIDI device", e)
         }
     }
 
-    private fun onDeviceOpened(info: MidiDeviceInfo, device: MidiDevice?) {
-        cancelTimeout()
-        if (activeDeviceId != info.id) {
-            // در این فاصله کابل کشیده شده یا مهلت تمام شده است.
-            safeClose(null, device)
-            return
-        }
+    private fun onDeviceOpened(info: MidiDeviceInfo, device: MidiDevice?, generation: Long) {
         if (device == null) {
+            coordinator.onConnectFailed(info.id)
             fail("openDevice returned null (device busy or unplugged)", null)
             return
         }
+        if (!coordinator.isCurrent(generation)) {
+            // در این فاصله قطع/تغییر شده؛ این پاسخ کهنه است.
+            safeClose(null, device)
+            log.info(TAG, "Discarded stale open result for ${describe(info)}")
+            return
+        }
+
         val port: MidiOutputPort? = try {
             device.openOutputPort(0)
         } catch (e: Throwable) {
@@ -197,68 +242,182 @@ class PianoConnectionManager(
         }
         if (port == null) {
             safeClose(null, device)
+            coordinator.onConnectFailed(info.id)
             fail("Could not open MIDI output port (busy?)", null)
             return
         }
 
-        val parser = MidiParser { message ->
-            when (message) {
-                is MidiMessage.NoteOn -> hub.noteOn(NoteSource.PIANO, message.note, message.velocity)
-                is MidiMessage.NoteOff -> hub.noteOff(NoteSource.PIANO, message.note)
-                is MidiMessage.ControlChange ->
-                    if (message.controller == MidiMessage.CC_SUSTAIN) {
-                        // بالای ۶۳ یعنی پدال پایین است (استاندارد MIDI: آستانهٔ ۶۴).
-                        hub.setSustain(message.value >= 64)
-                    }
-                is MidiMessage.AllNotesOff -> hub.allNotesOff()
-                // ProgramChange و PitchBend فعلاً استفاده نمی‌شوند.
-                else -> Unit
-            }
-        }
-        val receiver = object : MidiReceiver() {
-            override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) {
-                try {
-                    parser.feed(msg, offset, count)
-                } catch (e: Throwable) {
-                    log.error(TAG, "Failed to parse MIDI data", e)
-                }
-            }
-        }
+        val parser = buildParser(port)
+        activeParser = parser
+
         try {
-            port.connect(receiver)
+            port.connect(receiverFor(parser))
         } catch (e: Throwable) {
             safeClose(port, device)
+            coordinator.onConnectFailed(info.id)
             fail("Could not attach MIDI receiver", e)
             return
         }
 
         openDevice = device
         openPort = port
-        _state.value = PianoConnectionState(
-            status = ConnectionStatus.CONNECTED,
-            deviceName = deviceName(info),
-        )
+        // ورودی (برای روشن‌کردن چراغ کلیدهای پیانو) اگر دستگاه داشته باشد.
+        openInputPort = try {
+            device.openInputPort(0)
+        } catch (e: Throwable) {
+            log.warn(TAG, "openInputPort failed: ${e.message}")
+            null
+        }
+
+        coordinator.onConnected(info.id, lastScore, generation)
+        _state.value = ConnectionState.connected(deviceName(info))
         log.info(TAG, "Piano connected: ${deviceName(info)}")
     }
+
+    private fun buildParser(port: MidiOutputPort): MidiParser = MidiParser { message ->
+        messagesReceived.incrementAndGet()
+        if (message is MidiMessage.NoteOn) noteOnCount.incrementAndGet()
+        if (message is MidiMessage.NoteOff) noteOffCount.incrementAndGet()
+        when (message) {
+            is MidiMessage.NoteOn -> hub.noteOn(
+                NoteSource.PIANO,
+                message.note,
+                message.velocity,
+                timestampNs = eventTimestampNs(),
+            )
+            is MidiMessage.NoteOff -> hub.noteOff(
+                NoteSource.PIANO,
+                message.note,
+                timestampNs = eventTimestampNs(),
+            )
+            is MidiMessage.ControlChange ->
+                if (message.controller == MidiMessage.CC_SUSTAIN) {
+                    // بالای ۶۳ یعنی پدال پایین است (استاندارد MIDI: آستانهٔ ۶۴).
+                    hub.setSustain(message.value >= 64, timestampNs = eventTimestampNs())
+                }
+            is MidiMessage.AllNotesOff -> hub.allNotesOff(timestampNs = eventTimestampNs())
+            // ProgramChange و PitchBend فعلاً استفاده نمی‌شوند.
+            else -> Unit
+        }
+        publishStats(port)
+    }
+
+    private fun receiverFor(parser: MidiParser) = object : MidiReceiver() {
+        override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) {
+            bytesReceived.addAndGet(count.toLong())
+            lastSendAt.set(System.currentTimeMillis())
+            recordTimestamp(timestamp)
+            activeSensingCount.addAndGet(countActiveSensing(msg, offset, count))
+            try {
+                val ns = deviceTimestampNs(timestamp)
+                if (ns != null) {
+                    currentEventTimestampNs = ns
+                }
+                parser.feed(msg, offset, count)
+            } catch (e: Throwable) {
+                log.error(TAG, "Failed to parse MIDI data", e)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ timestamps
+
+    /** مقدار معتبر برای شروع یک بافر (فقط داخل receiver به‌روز می‌شود). */
+    @Volatile
+    private var currentEventTimestampNs: Long? = null
+
+    private fun eventTimestampNs(): Long = currentEventTimestampNs ?: System.nanoTime()
+
+    /**
+     * `MidiReceiver.onSend` در بسیاری از دستگاه‌های USB زمان را صفر می‌دهد و در بعضی دیگر
+     * زمان یک مبدأ ناشناخته است. تنها زمانی از آن استفاده می‌کنیم که مثبت و در بازهٔ
+     * معقول (کمتر از یک ساعت از مبدأ دلخواه) باشد؛ وگرنه `System.nanoTime()`.
+     */
+    private fun deviceTimestampNs(timestamp: Long): Long? {
+        if (timestamp <= 0L || timestamp > MAX_TRUSTED_TIMESTAMP_NS) return null
+        return timestamp
+    }
+
+    private fun recordTimestamp(timestamp: Long) {
+        if (deviceTimestampNs(timestamp) == null) invalidTimestamps.incrementAndGet()
+    }
+
+    private fun countActiveSensing(msg: ByteArray, offset: Int, count: Int): Long {
+        var found = 0L
+        val end = offset + count
+        var i = offset
+        while (i < end) {
+            if ((msg[i].toInt() and 0xFF) == 0xFE) found++
+            i++
+        }
+        return found
+    }
+
+    // ------------------------------------------------------------------ publish
+
+    private var statsPublishedAt = 0L
+
+    /** حداکثر ۴ بار در ثانیه به‌روزرسانی می‌شود تا حلقهٔ MIDI را کند نکند. */
+    private fun publishStats(port: MidiOutputPort?) {
+        val now = System.currentTimeMillis()
+        if (now - statsPublishedAt < STATS_PUBLISH_INTERVAL_MS) return
+        statsPublishedAt = now
+        val snapshot = MidiStats(
+            bytesReceived = bytesReceived.get(),
+            messagesReceived = messagesReceived.get(),
+            noteOn = noteOnCount.get(),
+            noteOff = noteOffCount.get(),
+            activeSensing = activeSensingCount.get(),
+            invalidTimestamps = invalidTimestamps.get(),
+            lastMessageAtMs = lastSendAt.get(),
+            portOpen = port != null && openPort === port,
+        )
+        _stats.value = snapshot
+    }
+
+    /** به‌روزرسانی دستی شمارنده‌ها برای صفحهٔ عیب‌یابی. */
+    fun refreshStats() {
+        _stats.value = MidiStats(
+            bytesReceived = bytesReceived.get(),
+            messagesReceived = messagesReceived.get(),
+            noteOn = noteOnCount.get(),
+            noteOff = noteOffCount.get(),
+            activeSensing = activeSensingCount.get(),
+            invalidTimestamps = invalidTimestamps.get(),
+            lastMessageAtMs = lastSendAt.get(),
+            portOpen = openPort != null,
+        )
+    }
+
+    private fun publishDisconnected() {
+        refreshStats()
+    }
+
+    // ------------------------------------------------------------------ errors / cleanup
 
     private fun fail(reason: String, throwable: Throwable?) {
         log.error(TAG, reason, throwable)
         closeCurrent()
-        _state.value = PianoConnectionState(
-            status = ConnectionStatus.DISCONNECTED,
-            lastError = reason + (throwable?.message?.let { ": $it" } ?: ""),
+        _state.value = ConnectionState.failed(
+            reason + (throwable?.message?.let { ": $it" } ?: "")
         )
     }
 
     private fun closeCurrent() {
-        cancelTimeout()
+        activeParser = null
+        currentEventTimestampNs = null
         safeClose(openPort, openDevice)
         openPort = null
         openDevice = null
-        activeDeviceId = null
-        activeScore = 0
+        try {
+            openInputPort?.close()
+        } catch (e: Throwable) {
+            log.warn(TAG, "Closing MIDI input port failed: ${e.message}")
+        }
+        openInputPort = null
         hub.releaseAll(NoteSource.PIANO)
         hub.setSustain(false)
+        refreshStats()
     }
 
     private fun safeClose(port: MidiOutputPort?, device: MidiDevice?) {
@@ -274,32 +433,46 @@ class PianoConnectionManager(
         }
     }
 
-    private fun scheduleTimeout(deviceId: Int) {
-        cancelTimeout()
-        val runnable = Runnable {
-            if (activeDeviceId == deviceId && _state.value.status == ConnectionStatus.CONNECTING) {
-                fail("Timed out while opening the MIDI device", null)
-            }
-        }
-        timeoutRunnable = runnable
-        handler.postDelayed(runnable, CONNECT_TIMEOUT_MS)
-    }
-
-    private fun cancelTimeout() {
-        timeoutRunnable?.let { handler.removeCallbacks(it) }
-        timeoutRunnable = null
-    }
-
     private fun deviceName(info: MidiDeviceInfo): String {
         val name = info.properties.getString(MidiDeviceInfo.PROPERTY_NAME)
         return if (name.isNullOrBlank()) "MIDI device #${info.id}" else name
     }
 
     private fun describe(info: MidiDeviceInfo): String =
-        "id=${info.id} type=${info.type} outputs=${info.outputPortCount} name=${deviceName(info)}"
+        "id=${info.id} type=${info.type} outputs=${info.outputPortCount} inputs=${info.inputPortCount} name=${deviceName(info)}"
+
+    /** اپ به پس‌زمینه رفت: اتصال آزاد می‌شود ولی رجیستری می‌ماند. */
+    fun onAppBackgrounded() {
+        ioHandler.post {
+            if (coordinator.isConnected) {
+                log.info(TAG, "App backgrounded: closing MIDI device")
+                coordinator.onDisconnected()
+                closeCurrent()
+                _state.value = ConnectionState(status = ConnectionStatus.DISCONNECTED)
+            }
+        }
+    }
+
+    /** اپ به پیش‌زمینه برگشت: دوباره وصل شو. */
+    fun onAppForegrounded() {
+        if (started) scanExisting()
+    }
+
+    fun shutdown() {
+        try {
+            if (started) midiManager?.unregisterDeviceCallback(deviceCallback)
+        } catch (e: Throwable) {
+            log.warn(TAG, "unregisterDeviceCallback failed: ${e.message}")
+        }
+        coordinator.reset()
+        closeCurrent()
+        ioThread.quitSafely()
+    }
 
     private companion object {
         const val TAG = "PianoConnection"
-        const val CONNECT_TIMEOUT_MS = 8000L
+        /** یک ساعت؛ بزرگ‌تر از این یعنی مبدأ زمان نامعتبر است. */
+        const val MAX_TRUSTED_TIMESTAMP_NS = 3_600_000_000_000L
+        const val STATS_PUBLISH_INTERVAL_MS = 250L
     }
 }
