@@ -1,4 +1,4 @@
-package com.mohamadrezalak.pianolaxpartem.feature.piano
+package com.mohamadrezalak.pianolaxpartem.core.piano
 
 import android.content.Context
 import android.content.pm.PackageManager
@@ -9,8 +9,6 @@ import android.media.midi.MidiOutputPort
 import android.media.midi.MidiReceiver
 import android.os.Handler
 import android.os.Looper
-import androidx.annotation.StringRes
-import com.mohamadrezalak.pianolaxpartem.R
 import com.mohamadrezalak.pianolaxpartem.core.log.DiagnosticsLog
 import com.mohamadrezalak.pianomusic.ConnectionState
 import com.mohamadrezalak.pianomusic.ConnectionStatus
@@ -19,14 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-
-@StringRes
-fun ConnectionStatus.labelRes(): Int = when (this) {
-    ConnectionStatus.UNSUPPORTED -> R.string.piano_status_unsupported
-    ConnectionStatus.DISCONNECTED -> R.string.piano_status_disconnected
-    ConnectionStatus.CONNECTING -> R.string.piano_status_connecting
-    ConnectionStatus.CONNECTED -> R.string.piano_status_connected
-}
 
 /**
  * وضعیت اتصال همان [ConnectionState] خالص در `core-music` است؛ این نام فقط برای

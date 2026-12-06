@@ -14,8 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mohamadrezalak.pianolaxpartem.core.LocalAppContainer
 import com.mohamadrezalak.pianolaxpartem.core.navigation.AppNavHost
+import com.mohamadrezalak.pianolaxpartem.core.settings.ThemeMode
 import com.mohamadrezalak.pianolaxpartem.core.ui.theme.PianoTheme
-import com.mohamadrezalak.pianolaxpartem.feature.settings.ThemeMode
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

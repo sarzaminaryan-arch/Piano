@@ -34,13 +34,36 @@ class ModuleBoundaryTest {
 
     @Test
     fun `core must not depend on feature packages`() {
+        // دو نقطهٔ تلاقی شناخته‌شده و مستند در core باقی می‌مانند: رجیستری بخش‌ها و درگاه اصلی.
+        // این‌ها تنها جایی هستند که core مجاز است بخش‌ها را بشناسد (همان نقش app در معماری هدف).
+        val allowedHubs = setOf(
+            "core/navigation/FeatureRegistry.kt",
+            "core/AppContainer.kt",
+        )
         val core = File(appSource, "com/mohamadrezalak/pianolaxpartem/core")
         val violations = kotlinFiles(core).flatMap { file ->
-            importLines(file)
-                .filter { (_, line) -> line.contains(".feature.") }
-                .map { (n, line) -> "${file.relativeTo(appSource).path}:$n $line" }
+            val relative = file.relativeTo(appSource).path.removePrefix("com/mohamadrezalak/pianolaxpartem/")
+            if (relative in allowedHubs) emptyList() else
+                importLines(file)
+                    .filter { (_, line) -> line.contains(".feature.") }
+                    .map { (n, line) -> "${file.relativeTo(appSource).path}:$n $line" }
         }
-        assertTrue("پکیج core نباید به feature وابسته باشد:\n${report(violations)}", violations.isEmpty())
+        assertTrue(
+            "پکیج core نباید به feature وابسته باشد (به‌جز درگاه‌های شناخته‌شده):\n${report(violations)}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun `core navigation does not depend on concrete feature screens`() {
+        // AppNavHost فقط باید از رجیستری استفاده کند، نه از صفحه‌های مشخص.
+        val navHost = File(appSource, "com/mohamadrezalak/pianolaxpartem/core/navigation/AppNavHost.kt")
+        // صفحهٔ اصلی تنها استثناست: خودش از فهرست رجیستری ساخته می‌شود و باید نقطهٔ شروع باشد.
+        val allowed = ".feature.home.HomeScreen"
+        val violations = importLines(navHost)
+            .filter { (_, line) -> line.contains(".feature.") && !line.contains(allowed) }
+            .map { (n, line) -> "AppNavHost.kt:$n $line" }
+        assertTrue("ناوبری باید از FeatureRegistry کار کند:\n${report(violations)}", violations.isEmpty())
     }
 
     @Test

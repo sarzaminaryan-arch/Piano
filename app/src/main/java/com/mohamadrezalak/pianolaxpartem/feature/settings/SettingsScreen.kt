@@ -24,10 +24,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mohamadrezalak.pianolaxpartem.BuildConfig
 import com.mohamadrezalak.pianolaxpartem.R
 import com.mohamadrezalak.pianolaxpartem.core.LocalAppContainer
+import com.mohamadrezalak.pianolaxpartem.core.settings.AppSettings
+import com.mohamadrezalak.pianolaxpartem.core.settings.SettingsRepository
+import com.mohamadrezalak.pianolaxpartem.core.settings.ThemeMode
 import com.mohamadrezalak.pianolaxpartem.core.ui.SectionScaffold
+import com.mohamadrezalak.pianolaxpartem.core.util.toFaDigits
 import com.mohamadrezalak.pianomusic.NoteNameStyle
 import com.mohamadrezalak.pianomusic.NoteNaming
-import com.mohamadrezalak.pianolaxpartem.core.util.toFaDigits
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {

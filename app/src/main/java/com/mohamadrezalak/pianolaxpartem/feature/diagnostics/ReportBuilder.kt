@@ -4,7 +4,7 @@ import android.content.Context
 import com.mohamadrezalak.pianolaxpartem.R
 import com.mohamadrezalak.pianolaxpartem.core.AppContainer
 import com.mohamadrezalak.pianolaxpartem.core.health.HealthStatus
-import com.mohamadrezalak.pianolaxpartem.feature.piano.labelRes
+import com.mohamadrezalak.pianolaxpartem.core.ui.piano.labelRes
 
 /** متن کامل گزارش برای دکمهٔ «کپی گزارش». */
 object ReportBuilder {

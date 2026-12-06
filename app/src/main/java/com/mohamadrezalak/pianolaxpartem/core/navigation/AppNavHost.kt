@@ -8,7 +8,13 @@ import com.mohamadrezalak.pianolaxpartem.feature.home.HomeScreen
 
 private const val HOME_ROUTE = "home"
 
-/** مسیرهای اپ: صفحهٔ اصلی + یک صفحه برای هر بخش ثبت‌شده در [FeatureRegistry]. */
+/**
+ * مسیرهای اپ: صفحهٔ اصلی + یک صفحه برای هر بخش ثبت‌شده در [FeatureRegistry].
+ *
+ * تنها وابستگی این فایل به بخش‌ها، صفحهٔ اصلی است (که خودش از رجیستری ساخته می‌شود)؛
+ * بقیهٔ صفحه‌ها از روی [FeatureRegistry] ساخته می‌شوند، پس این فایل با اضافه شدن بخش تازه
+ * عوض نمی‌شود.
+ */
 @Composable
 fun AppNavHost() {
     val navController = rememberNavController()

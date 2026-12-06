@@ -6,9 +6,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.mohamadrezalak.pianolaxpartem.core.health.HealthRunner
 import com.mohamadrezalak.pianolaxpartem.core.log.DiagnosticsLog
 import com.mohamadrezalak.pianolaxpartem.core.navigation.FeatureRegistry
+import com.mohamadrezalak.pianolaxpartem.core.piano.PianoConnectionManager
+import com.mohamadrezalak.pianolaxpartem.core.settings.SettingsRepository
 import com.mohamadrezalak.pianomusic.NoteInputHub
-import com.mohamadrezalak.pianolaxpartem.feature.piano.PianoConnectionManager
-import com.mohamadrezalak.pianolaxpartem.feature.settings.SettingsRepository
 
 /**
  * نگه‌دارندهٔ اجزای مشترک اپ (یک نمونه برای کل برنامه).

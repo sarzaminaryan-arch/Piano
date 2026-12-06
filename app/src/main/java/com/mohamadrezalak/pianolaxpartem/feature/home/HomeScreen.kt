@@ -38,10 +38,9 @@ import com.mohamadrezalak.pianolaxpartem.BuildConfig
 import com.mohamadrezalak.pianolaxpartem.R
 import com.mohamadrezalak.pianolaxpartem.core.LocalAppContainer
 import com.mohamadrezalak.pianolaxpartem.core.navigation.AppSection
+import com.mohamadrezalak.pianolaxpartem.core.ui.piano.labelRes
 import com.mohamadrezalak.pianolaxpartem.core.ui.theme.LocalIsDarkTheme
 import com.mohamadrezalak.pianolaxpartem.core.ui.theme.successColor
-import com.mohamadrezalak.pianolaxpartem.feature.piano.ConnectionStatus
-import com.mohamadrezalak.pianolaxpartem.feature.piano.labelRes
 
 @Composable
 fun HomeScreen(

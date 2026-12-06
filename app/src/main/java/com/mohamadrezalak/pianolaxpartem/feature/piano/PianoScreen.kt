@@ -33,7 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mohamadrezalak.pianolaxpartem.R
 import com.mohamadrezalak.pianolaxpartem.core.LocalAppContainer
+import com.mohamadrezalak.pianolaxpartem.core.piano.PianoConnectionState
 import com.mohamadrezalak.pianolaxpartem.core.ui.SectionScaffold
+import com.mohamadrezalak.pianolaxpartem.core.ui.piano.labelRes
 import com.mohamadrezalak.pianolaxpartem.core.ui.theme.LocalIsDarkTheme
 import com.mohamadrezalak.pianolaxpartem.core.ui.theme.successColor
 import com.mohamadrezalak.pianolaxpartem.core.util.toFaDigits
