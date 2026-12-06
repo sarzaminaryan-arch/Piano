@@ -70,6 +70,7 @@
     <string name="last_note_midi">شمارهٔ MIDI: %1$s</string>
     <string name="last_note_velocity">شدت ضربه: %1$s از ۱۲۷</string>
     <string name="last_note_source_piano">منبع: پیانو</string>
+    <string name="last_note_source_mic">منبع: میکروفون</string>
     <string name="last_note_source_screen">منبع: کیبورد روی صفحه</string>
 
     <string name="keyboard_title">کیبورد روی صفحه</string>

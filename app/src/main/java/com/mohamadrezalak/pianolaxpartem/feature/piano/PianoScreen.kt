@@ -294,6 +294,8 @@ private fun LastNoteCard(lastNoteOn: NoteEvent?, style: NoteNameStyle) {
                 val sourceRes = when (lastNoteOn.source) {
                     NoteSource.PIANO -> R.string.last_note_source_piano
                     NoteSource.SCREEN -> R.string.last_note_source_screen
+                    // میکروفون در مرحلهٔ ۴ می‌آید؛ تا آن موقع این مسیر استفاده نمی‌شود.
+                    NoteSource.MIC -> R.string.last_note_source_mic
                 }
                 Text(
                     text = stringResource(sourceRes),
