@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">piano_laxpartem</string>
+    <string name="app_tagline">آموزش پیانو برای Yamaha P-145</string>
+    <string name="developer_label">توسعه‌دهنده: mohamadrezalak</string>
+    <string name="version_label">نسخهٔ %1$s</string>
+    <string name="action_back">بازگشت</string>
+    <string name="home_sections_title">بخش‌ها</string>
+    <string name="offline_note">بدون اینترنت و بدون تبلیغات</string>
+
+    <!-- وضعیت اتصال پیانو -->
+    <string name="piano_status_connected">پیانو وصل است</string>
+    <string name="piano_status_disconnected">پیانو وصل نیست</string>
+    <string name="piano_status_connecting">در حال اتصال به پیانو…</string>
+    <string name="piano_status_unsupported">این گوشی از MIDI پشتیبانی نمی‌کند</string>
+
+    <!-- بخش‌ها -->
+    <string name="section_piano_title">اتصال به پیانو</string>
+    <string name="section_piano_subtitle">وضعیت اتصال، نت‌های ورودی و کیبورد روی صفحه</string>
+
+    <string name="section_audio_title">صدا و میکروفون</string>
+    <string name="section_audio_subtitle">پخش صدا و گوش دادن به نواختن شما</string>
+    <string name="section_audio_detail">قرار است شامل این‌ها باشد: پخش صدای نت‌ها، گوش دادن با میکروفون و تشخیص نت‌ها بدون نیاز به کابل.</string>
+
+    <string name="section_theory_title">نظریهٔ موسیقی</string>
+    <string name="section_theory_subtitle">نت‌ها، گام‌ها و آکوردها</string>
+    <string name="section_theory_detail">قرار است شامل این‌ها باشد: نام نت‌ها، گام‌ها، آکوردها و فاصله‌ها. نام‌گذاری نت‌ها (دو ر می / C D E) همین حالا در اپ کار می‌کند.</string>
+
+    <string name="section_storage_title">ذخیرهٔ داده</string>
+    <string name="section_storage_subtitle">پیشرفت و اطلاعات شما روی گوشی</string>
+    <string name="section_storage_detail">قرار است شامل این‌ها باشد: ذخیرهٔ پیشرفت، سابقهٔ تمرین‌ها و اطلاعات شما فقط روی همین گوشی.</string>
+
+    <string name="section_learning_title">یادگیری</string>
+    <string name="section_learning_subtitle">درس‌ها و تمرین‌های مرحله‌به‌مرحله</string>
+    <string name="section_learning_detail">قرار است شامل این‌ها باشد: درس‌های مرحله‌به‌مرحله، تمرین خواندن نت و تمرین گام.</string>
+
+    <string name="section_songtutor_title">آهنگ‌آموز</string>
+    <string name="section_songtutor_subtitle">یادگیری آهنگ‌ها نت‌به‌نت</string>
+    <string name="section_songtutor_detail">قرار است شامل این‌ها باشد: نمایش نت‌های آهنگ، راهنمایی نت بعدی و بررسی درستی نواختن شما.</string>
+
+    <string name="section_coach_title">مربی مهارت</string>
+    <string name="section_coach_subtitle">بررسی پیشرفت و پیشنهاد تمرین</string>
+    <string name="section_coach_detail">قرار است شامل این‌ها باشد: بررسی دقت و ریتم شما و پیشنهاد تمرین مناسب.</string>
+
+    <string name="section_studio_title">استودیو و ضبط</string>
+    <string name="section_studio_subtitle">ضبط و پخش نواخته‌های شما</string>
+    <string name="section_studio_detail">قرار است شامل این‌ها باشد: ضبط نواختن شما، پخش دوبارهٔ آن و نگه‌داری ضبط‌ها.</string>
+
+    <string name="section_diagnostics_title">عیب‌یابی</string>
+    <string name="section_diagnostics_subtitle">اطلاعات دستگاه، گزارش خطا و تست سلامت</string>
+
+    <string name="section_settings_title">تنظیمات</string>
+    <string name="section_settings_subtitle">تم و نمایش نام نت‌ها</string>
+
+    <string name="placeholder_message">این بخش در مرحلهٔ بعد ساخته می‌شود</string>
+
+    <!-- صفحهٔ اتصال به پیانو -->
+    <string name="piano_device_label">دستگاه: %1$s</string>
+    <string name="piano_hint_disconnected">پیانو را روشن کنید و با کابل USB به گوشی وصل کنید. اگر درگاه گوشی USB-C است، از مبدل OTG استفاده کنید. تا آن موقع می‌توانید با کیبورد روی صفحه نت بزنید.</string>
+    <string name="piano_hint_connected">نت‌هایی که روی پیانو می‌زنید همین‌جا نمایش داده می‌شود. اگر کابل را بکشید و دوباره وصل کنید، اپ خودش دوباره وصل می‌شود.</string>
+    <string name="piano_hint_connecting">لطفاً چند ثانیه صبر کنید…</string>
+    <string name="piano_hint_unsupported">زدن نت با کیبورد روی صفحه همچنان کار می‌کند.</string>
+    <string name="piano_last_error">آخرین خطای اتصال: %1$s</string>
+    <string name="piano_scan_nothing">پیانویی پیدا نشد. روشن بودن پیانو و کابل را بررسی کنید.</string>
+    <string name="piano_rescan">جست‌وجوی دوبارهٔ پیانو</string>
+    <string name="piano_sustain_on">پدال نگه‌دارنده پایین است</string>
+
+    <string name="last_note_title">آخرین نت</string>
+    <string name="last_note_empty">هنوز نتی زده نشده است</string>
+    <string name="last_note_midi">شمارهٔ MIDI: %1$s</string>
+    <string name="last_note_velocity">شدت ضربه: %1$s از ۱۲۷</string>
+    <string name="last_note_source_piano">منبع: پیانو</string>
+    <string name="last_note_source_screen">منبع: کیبورد روی صفحه</string>
+
+    <string name="keyboard_title">کیبورد روی صفحه</string>
+    <string name="keyboard_octave">اکتاو %1$s تا %2$s</string>
+    <string name="keyboard_octave_up">اکتاو بالاتر</string>
+    <string name="keyboard_octave_down">اکتاو پایین‌تر</string>
+
+    <!-- عیب‌یابی -->
+    <string name="diag_report_copy">کپی گزارش</string>
+    <string name="diag_report_copied">گزارش کپی شد</string>
+    <string name="diag_report_copy_failed">کپی گزارش انجام نشد</string>
+    <string name="diag_device_title">اطلاعات گوشی و اپ</string>
+    <string name="diag_piano_title">وضعیت پیانو</string>
+    <string name="diag_piano_status">وضعیت</string>
+    <string name="diag_piano_device">نام دستگاه</string>
+    <string name="diag_piano_notes_count">نت‌های دریافتی از پیانو</string>
+    <string name="diag_piano_last_error">آخرین خطای اتصال</string>
+    <string name="diag_health_title">تست سلامت</string>
+    <string name="diag_health_run">اجرای تست سلامت</string>
+    <string name="diag_health_running">در حال بررسی…</string>
+    <string name="diag_health_not_run">هنوز اجرا نشده است</string>
+    <string name="diag_log_title">گزارش رویدادها و خطاها</string>
+    <string name="diag_log_empty">هنوز چیزی ثبت نشده است</string>
+    <string name="diag_log_note">خطاها و کرش‌ها در حافظهٔ گوشی ذخیره می‌شوند و بعد از بستن اپ هم می‌مانند. متن گزارش به انگلیسی ثبت می‌شود تا برای عیب‌یابی راحت‌تر باشد.</string>
+
+    <string name="info_device">گوشی</string>
+    <string name="info_android">نسخهٔ اندروید</string>
+    <string name="info_app_version">نسخهٔ اپ</string>
+    <string name="info_abi">معماری پردازنده</string>
+    <string name="info_midi_feature">پشتیبانی MIDI</string>
+    <string name="info_usb_host">پشتیبانی USB Host</string>
+    <string name="info_language">زبان سیستم</string>
+    <string name="value_yes">بله</string>
+    <string name="value_no">خیر</string>
+    <string name="value_none">—</string>
+
+    <string name="health_pass">موفق</string>
+    <string name="health_fail">ناموفق</string>
+    <string name="health_pending">هنوز ساخته نشده</string>
+
+    <string name="health_title_log">ثبت گزارش (عیب‌یابی)</string>
+    <string name="health_piano_ok_connected">پیانو وصل است (%1$s)</string>
+    <string name="health_piano_ok_idle">MIDI در دسترس است؛ پیانو فعلاً وصل نیست</string>
+    <string name="health_piano_unsupported">این گوشی از MIDI پشتیبانی نمی‌کند</string>
+    <string name="health_piano_parser_failed">خواندن پیام‌های MIDI درست کار نمی‌کند</string>
+    <string name="health_storage_ok">نوشتن و خواندن پایهٔ داده درست کار می‌کند (بخش کامل بعداً ساخته می‌شود)</string>
+    <string name="health_storage_failed">نوشتن یا خواندن داده ناموفق بود</string>
+    <string name="health_log_ok">ثبت و خواندن گزارش درست کار می‌کند</string>
+    <string name="health_log_failed">ثبت گزارش ناموفق بود</string>
+    <string name="health_theory_ok">نام‌گذاری نت‌ها درست کار می‌کند (بخش کامل بعداً ساخته می‌شود)</string>
+    <string name="health_theory_failed">نام‌گذاری نت‌ها نتیجهٔ درست نداد</string>
+
+    <!-- تنظیمات -->
+    <string name="settings_theme_title">تم برنامه</string>
+    <string name="theme_system">مطابق سیستم</string>
+    <string name="theme_light">روشن</string>
+    <string name="theme_dark">تیره</string>
+    <string name="settings_notes_title">نمایش نام نت‌ها</string>
+    <string name="notes_persian">فارسی (دو ر می)</string>
+    <string name="notes_english">انگلیسی (C D E)</string>
+    <string name="settings_preview">پیش‌نمایش: %1$s</string>
+    <string name="settings_about_title">دربارهٔ برنامه</string>
+</resources>
