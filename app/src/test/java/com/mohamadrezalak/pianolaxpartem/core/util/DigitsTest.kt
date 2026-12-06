@@ -19,7 +19,8 @@ class DigitsTest {
     fun `int and long overloads agree`() {
         assertEquals("۱۲۳", 123.toFaDigits())
         assertEquals("۱۲۳", 123L.toFaDigits())
-        assertEquals("۹٬۰۰۰٬۰۰۰٬۰۰۰", 9_000_000_000L.toFaDigits())
+        // بدون جداکنندهٔ هزارگان؛ فقط رقم‌ها فارسی می‌شوند.
+        assertEquals("۹۰۰۰۰۰۰۰۰۰", 9_000_000_000L.toFaDigits())
     }
 
     @Test
