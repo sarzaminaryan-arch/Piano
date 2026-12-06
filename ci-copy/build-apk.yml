@@ -35,35 +35,7 @@ jobs:
 
       - name: Summary
         if: always()
-        run: |
-          {
-            echo "## نتیجهٔ ساخت"
-            echo ""
-            echo "| مورد | مقدار |"
-            echo "|---|---|"
-            echo "| شاخه | \`${{ github.ref_name }}\` |"
-            echo "| کامیت | \`${GITHUB_SHA::8}\` |"
-            echo "| Gradle | \`$(./gradlew --version 2>/dev/null | grep -E '^Gradle ' || echo unknown)\` |"
-            echo ""
-            if [ -d app/build/outputs/apk/debug ]; then
-              echo "### خروجی APK"
-              echo ""
-              ls -lh app/build/outputs/apk/debug/*.apk 2>/dev/null | awk '{print "- " $9 " (" $5 ")"}'
-            fi
-            if [ -f app/build/test-results/testDebugUnitTest/TEST-*.xml ]; then
-              echo ""
-              echo "### تست‌های واحد"
-              echo ""
-              python3 - <<'PY'
-              import glob, xml.etree.ElementTree as ET
-              total = fail = skip = 0
-              for f in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"):
-                  r = ET.parse(f).getroot()
-                  total += int(r.get("tests", 0)); fail += int(r.get("failures", 0)) + int(r.get("errors", 0)); skip += int(r.get("skipped", 0))
-              print(f"- اجرا: {total} · شکست: {fail} · رد‌شده: {skip}")
-              PY
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/ci-summary.sh
 
       - name: Upload APK
         if: always()
