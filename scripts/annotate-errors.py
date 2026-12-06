@@ -13,8 +13,10 @@
 
 from __future__ import annotations
 
+import glob
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 KOTLIN = re.compile(r"^(?P<severity>[ew]): file://(?P<file>[^:]+):(?P<line>\d+):(?P<col>\d+) (?P<message>.*)$")
@@ -78,6 +80,31 @@ def main(argv: list[str]) -> int:
         match = TASK.match(line)
         if match and count < MAX_ANNOTATIONS:
             annotation("error", ".", None, "تسک شکست‌خورده", match["task"])
+            count += 1
+
+    # جزئیات شکست تست‌ها از گزارش XML خوانده می‌شود (قابل‌اعتمادتر از لاگ).
+    for xml_path in sorted(glob.glob("*/build/test-results/*/TEST-*.xml")) + sorted(
+        glob.glob("app/build/test-results/*/TEST-*.xml")
+    ):
+        try:
+            root = ET.parse(xml_path).getroot()
+        except ET.ParseError:
+            continue
+        for case in root.iter("testcase"):
+            failure = case.find("failure")
+            if failure is None:
+                failure = case.find("error")
+            if failure is None or count >= MAX_ANNOTATIONS:
+                continue
+            message = (failure.get("message") or failure.text or "").strip()
+            first_line = message.splitlines()[0] if message else "بدون پیام"
+            annotation(
+                "error",
+                xml_path,
+                None,
+                "تست شکست‌خورده",
+                f"{root.get('name','').split('.')[-1]} › {case.get('name')} — {first_line}"[:900],
+            )
             count += 1
 
     if count == 0:

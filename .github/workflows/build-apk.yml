@@ -2,6 +2,9 @@ name: Build APK
 
 on:
   push:
+    branches:
+      - "**"
+      - "!ci-test/**"
   pull_request:
   workflow_dispatch:
 
@@ -30,24 +33,18 @@ jobs:
       - name: Set up Gradle (cache)
         uses: gradle/actions/setup-gradle@v6
 
-      # تست همهٔ ماژول‌ها: app (شامل تست مرز ماژول‌ها) و core-music.
-      # خروجی تلاش نمی‌شود تا گام بعدی بتواند خطاها را به annotation تبدیل کند.
-      - name: Unit tests
-        id: tests
-        continue-on-error: true
-        run: ./gradlew test --stacktrace --console=plain
+      # تست و ساخت با یک فراخوانی: اگر چیزی شکست بخورد، همهٔ خطاها یک‌جا 보고되고
+      # شکست تست هم هرگز پنهان نمی‌شود (بدون continue-on-error).
+      # خروجی خام ذخیره می‌شود تا در صورت نیاز به annotation تبدیل شود.
+      - name: Test and build
+        id: build
+        run: |
+            set -o pipefail
+            ./gradlew test assembleDebug --stacktrace --console=plain 2>&1 | tee gradle-build.log
 
-      # خطاهای کامپایل و تست به‌صورت annotation روی همان خط فایل دیده می‌شوند.
-      # اگر تعیین مسیر فایل شکست بخورد، خروجی خام چاپ می‌شود تا چیزی گم نشود.
       - name: Annotate build errors
         if: always()
-        run: |
-          LOG="$RUNNER_TEMP/gradle.log"
-          ./gradlew test --stacktrace --console=plain 2>&1 | tee "$LOG" || true
-          python3 scripts/annotate-errors.py "$LOG"
-
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace --console=plain
+        run: python3 scripts/annotate-errors.py gradle-build.log
 
       - name: Summary
         if: always()
@@ -71,4 +68,5 @@ jobs:
             app/build/test-results/**
             */build/reports/tests/**
             */build/test-results/**
+            gradle-build.log
           if-no-files-found: ignore
