@@ -12,3 +12,5 @@ fun String.toFaDigits(): String {
 }
 
 fun Int.toFaDigits(): String = this.toString().toFaDigits()
+
+fun Long.toFaDigits(): String = this.toString().toFaDigits()
