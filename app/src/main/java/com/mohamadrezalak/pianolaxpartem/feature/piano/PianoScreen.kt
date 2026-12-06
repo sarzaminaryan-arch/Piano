@@ -37,8 +37,11 @@ import com.mohamadrezalak.pianolaxpartem.core.ui.SectionScaffold
 import com.mohamadrezalak.pianolaxpartem.core.ui.theme.LocalIsDarkTheme
 import com.mohamadrezalak.pianolaxpartem.core.ui.theme.successColor
 import com.mohamadrezalak.pianolaxpartem.core.util.toFaDigits
-import com.mohamadrezalak.pianolaxpartem.feature.theory.NoteNameStyle
-import com.mohamadrezalak.pianolaxpartem.feature.theory.NoteNaming
+import com.mohamadrezalak.pianomusic.ConnectionStatus
+import com.mohamadrezalak.pianomusic.NoteEvent
+import com.mohamadrezalak.pianomusic.NoteNameStyle
+import com.mohamadrezalak.pianomusic.NoteNaming
+import com.mohamadrezalak.pianomusic.NoteSource
 
 private const val SCREEN_KEY_VELOCITY = 100
 private const val KEYBOARD_OCTAVES = 2
@@ -259,7 +262,7 @@ private fun LastNoteCard(lastNoteOn: NoteEvent?, style: NoteNameStyle) {
                 )
             } else {
                 Text(
-                    text = NoteNaming.fullName(lastNoteOn.note, style),
+                    text = NoteNaming.fullName(lastNoteOn.note, style).toFaDigits(),
                     style = MaterialTheme.typography.displayMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,

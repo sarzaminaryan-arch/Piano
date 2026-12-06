@@ -12,12 +12,13 @@ import android.os.Looper
 import androidx.annotation.StringRes
 import com.mohamadrezalak.pianolaxpartem.R
 import com.mohamadrezalak.pianolaxpartem.core.log.DiagnosticsLog
+import com.mohamadrezalak.pianomusic.ConnectionState
+import com.mohamadrezalak.pianomusic.ConnectionStatus
+import com.mohamadrezalak.pianomusic.NoteSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-
-enum class ConnectionStatus { UNSUPPORTED, DISCONNECTED, CONNECTING, CONNECTED }
 
 @StringRes
 fun ConnectionStatus.labelRes(): Int = when (this) {
@@ -27,13 +28,11 @@ fun ConnectionStatus.labelRes(): Int = when (this) {
     ConnectionStatus.CONNECTED -> R.string.piano_status_connected
 }
 
-data class PianoConnectionState(
-    val status: ConnectionStatus = ConnectionStatus.DISCONNECTED,
-    val deviceName: String? = null,
-    val lastError: String? = null,
-    /** بعد از «جست‌وجوی دوباره» اگر دستگاهی پیدا نشد true می‌شود. */
-    val scanFoundNothing: Boolean = false,
-)
+/**
+ * وضعیت اتصال همان [ConnectionState] خالص در `core-music` است؛ این نام فقط برای
+ * سازگاری با کد صفحه‌ها و تست‌های فعلی نگه داشته شده.
+ */
+typealias PianoConnectionState = ConnectionState
 
 /**
  * اتصال به پیانو از راه MIDI روی USB (و بلوتوث).

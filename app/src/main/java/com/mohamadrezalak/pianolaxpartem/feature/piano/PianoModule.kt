@@ -9,6 +9,7 @@ import com.mohamadrezalak.pianolaxpartem.core.health.HealthResult
 import com.mohamadrezalak.pianolaxpartem.core.health.HealthStatus
 import com.mohamadrezalak.pianolaxpartem.core.navigation.AppSection
 import com.mohamadrezalak.pianolaxpartem.core.navigation.FeatureModule
+import com.mohamadrezalak.pianomusic.ConnectionStatus
 
 /** اتصال به پیانو و کیبورد روی صفحه. */
 object PianoModule : FeatureModule {

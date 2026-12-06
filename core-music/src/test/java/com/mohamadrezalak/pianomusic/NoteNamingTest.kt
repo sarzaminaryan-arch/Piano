@@ -1,4 +1,4 @@
-package com.mohamadrezalak.pianolaxpartem.feature.theory
+package com.mohamadrezalak.pianomusic
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,7 +10,7 @@ class NoteNamingTest {
     @Test
     fun `middle C is C4 and note 60`() {
         assertEquals("C4", NoteNaming.fullName(60, NoteNameStyle.ENGLISH))
-        assertEquals("دو ۴", NoteNaming.fullName(60, NoteNameStyle.PERSIAN))
+        assertEquals("دو 4", NoteNaming.fullName(60, NoteNameStyle.PERSIAN))
     }
 
     @Test
@@ -22,8 +22,17 @@ class NoteNamingTest {
     }
 
     @Test
+    fun `octave shift only relabels, does not change the note`() {
+        // اگر دستگاه ۶۰ را C3 بنامد، با shift = -1 همین می‌شود.
+        assertEquals("C3", NoteNaming.fullName(60, NoteNameStyle.ENGLISH, octaveShift = -1))
+        assertEquals("C5", NoteNaming.fullName(60, NoteNameStyle.ENGLISH, octaveShift = +1))
+        // نام نت و کلید سیاه بودن نباید عوض شود.
+        assertEquals("C", NoteNaming.letterName(60, NoteNameStyle.ENGLISH))
+        assertEquals(3, NoteNaming.octave(60, octaveShift = -1))
+    }
+
+    @Test
     fun `black keys are detected`() {
-        // C#4، D#4، F#4، G#4، A#4 سیاه هستند.
         for (note in intArrayOf(61, 63, 66, 68, 70)) {
             assertTrue("note $note should be black", NoteNaming.isBlackKey(note))
         }
@@ -44,8 +53,15 @@ class NoteNamingTest {
     }
 
     @Test
+    fun `piano range constants are the standard 88 key range`() {
+        assertEquals(21, NoteNaming.PIANO_LOWEST_NOTE)
+        assertEquals(108, NoteNaming.PIANO_HIGHEST_NOTE)
+        assertEquals("A0", NoteNaming.fullName(NoteNaming.PIANO_LOWEST_NOTE, NoteNameStyle.ENGLISH))
+        assertEquals("C8", NoteNaming.fullName(NoteNaming.PIANO_HIGHEST_NOTE, NoteNameStyle.ENGLISH))
+    }
+
+    @Test
     fun `negative and very large notes do not crash`() {
-        // ورودی غیرمنتظره نباید باعث استثنا شود.
         NoteNaming.fullName(-1, NoteNameStyle.ENGLISH)
         NoteNaming.fullName(1000, NoteNameStyle.ENGLISH)
     }

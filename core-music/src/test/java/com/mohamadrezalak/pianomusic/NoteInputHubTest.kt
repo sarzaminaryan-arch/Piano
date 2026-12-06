@@ -1,4 +1,4 @@
-package com.mohamadrezalak.pianolaxpartem.feature.piano
+package com.mohamadrezalak.pianomusic
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -7,11 +7,19 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NoteInputHubTest {
+
+    /** ساعت ساختگی تا زمان‌ها قطعی و قابل تست باشند. */
+    private fun hubWithClock(): Pair<NoteInputHub, () -> Unit> {
+        var now = 1_000_000_000L
+        val hub = NoteInputHub(clock = { now })
+        return hub to { now += 1_000_000L }
+    }
 
     @Test
     fun `piano and screen notes are tracked separately`() {
@@ -23,6 +31,16 @@ class NoteInputHubTest {
         assertEquals(setOf(60), state.pianoNotes.keys)
         assertEquals(setOf(64), state.screenNotes.keys)
         assertEquals(setOf(60, 64), state.activeNotes)
+    }
+
+    @Test
+    fun `mic notes are their own source`() {
+        val hub = NoteInputHub()
+        hub.noteOn(NoteSource.MIC, 69, 80)
+        assertEquals(setOf(69), hub.state.value.micNotes.keys)
+        assertEquals(setOf(69), hub.state.value.activeNotes)
+        // نت میکروفون نباید شمارندهٔ نت‌های پیانو را بالا ببرد.
+        assertEquals(0, hub.state.value.pianoNoteCount)
     }
 
     @Test
@@ -60,6 +78,27 @@ class NoteInputHubTest {
         assertEquals(1, hub.state.value.pianoNotes[60]!!)
         hub.noteOn(NoteSource.PIANO, 61, 200)
         assertEquals(127, hub.state.value.pianoNotes[61]!!)
+    }
+
+    @Test
+    fun `event timestamp comes from the injected clock`() {
+        val (hub, advance) = hubWithClock()
+        hub.noteOn(NoteSource.PIANO, 60, 100)
+        val first = hub.state.value.lastNoteOn!!
+        assertEquals(1_000_000_000L, first.timestampNs)
+        assertEquals(1000L, first.timestampMs)
+
+        advance()
+        hub.noteOn(NoteSource.PIANO, 62, 100)
+        assertEquals(1_001_000_000L, hub.state.value.lastNoteOn!!.timestampNs)
+    }
+
+    @Test
+    fun `explicit timestamp is respected`() {
+        // در لایهٔ MIDI، زمان دستگاه (اگر صفر نبود) همین‌جا می‌نشیند.
+        val hub = NoteInputHub(clock = { 0L })
+        hub.noteOn(NoteSource.PIANO, 60, 100, timestampNs = 42_000_000L)
+        assertEquals(42_000_000L, hub.state.value.lastNoteOn!!.timestampNs)
     }
 
     @Test
@@ -107,5 +146,12 @@ class NoteInputHubTest {
         assertEquals(2, seen.size)
         assertTrue(seen[0].isOn)
         assertFalse(seen[1].isOn)
+    }
+
+    @Test
+    fun `note off does not fabricate a last note`() {
+        val hub = NoteInputHub()
+        hub.noteOff(NoteSource.PIANO, 60)
+        assertNull(hub.state.value.lastNoteOn)
     }
 }

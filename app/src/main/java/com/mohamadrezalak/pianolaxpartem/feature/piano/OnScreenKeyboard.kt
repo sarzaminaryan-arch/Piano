@@ -29,8 +29,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mohamadrezalak.pianolaxpartem.feature.theory.NoteNameStyle
-import com.mohamadrezalak.pianolaxpartem.feature.theory.NoteNaming
+import com.mohamadrezalak.pianomusic.NoteNameStyle
+import com.mohamadrezalak.pianomusic.NoteNaming
+import com.mohamadrezalak.pianolaxpartem.core.util.toFaDigits
 
 private val WHITE_KEY_SEMITONES = intArrayOf(0, 2, 4, 5, 7, 9, 11)
 
@@ -73,7 +74,7 @@ fun OnScreenKeyboard(
                     WhiteKey(
                         note = note,
                         pressed = note in activeNotes,
-                        label = NoteNaming.letterName(note, noteNameStyle),
+                        label = NoteNaming.letterName(note, noteNameStyle).toFaDigits(),
                         onDown = { currentOnNoteOn(note) },
                         onUp = { currentOnNoteOff(note) },
                         modifier = Modifier

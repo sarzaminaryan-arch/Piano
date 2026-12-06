@@ -1,7 +1,7 @@
 package com.mohamadrezalak.pianolaxpartem.feature.settings
 
 import android.content.Context
-import com.mohamadrezalak.pianolaxpartem.feature.theory.NoteNameStyle
+import com.mohamadrezalak.pianomusic.NoteNameStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

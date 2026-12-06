@@ -6,16 +6,19 @@ set -uo pipefail
 OUT="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 
 test_summary() {
-    local dir="app/build/test-results/testDebugUnitTest"
-    if ! ls "$dir"/TEST-*.xml >/dev/null 2>&1; then
+    local found=0
+    for dir in */build/test-results/*/; do
+        [ -d "$dir" ] && ls "$dir"TEST-*.xml >/dev/null 2>&1 && found=1
+    done
+    if [ "$found" = "0" ]; then
         echo "- نتیجه‌ای ثبت نشده"
         return
     fi
-    python3 - "$dir" <<'PY'
-import glob, sys, xml.etree.ElementTree as ET
+    python3 - <<'PY'
+import glob, xml.etree.ElementTree as ET
 total = failures = skipped = errors = 0
 names = []
-for path in glob.glob(sys.argv[1] + "/TEST-*.xml"):
+for path in glob.glob("*/build/test-results/*/TEST-*.xml"):
     root = ET.parse(path).getroot()
     total += int(root.get("tests", 0))
     failures += int(root.get("failures", 0))
@@ -35,7 +38,7 @@ apk_summary() {
         return
     fi
     local f size
-    for f in "$dir"/*.apk; do
+    for f in "$dir"/*.apk; do  # shellcheck disable=SC2045
         size=$(du -h "$f" | cut -f1)
         echo "- \`$(basename "$f")\` — $size"
     done

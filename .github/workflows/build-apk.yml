@@ -31,8 +31,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       # توزیع Gradle با جمع کنترلی بررسی می‌شود (یک بار در توزیع دانلود می‌شود).
+      # تست همهٔ ماژول‌ها: app (شامل تست مرز ماژول‌ها) و core-music
       - name: Unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        run: ./gradlew test --stacktrace
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace

@@ -54,6 +54,9 @@ android {
 }
 
 dependencies {
+    // منطق موسیقی و مدل‌های مشترک نت (ماژول Kotlin خالص).
+    implementation(project(":core-music"))
+
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
 

@@ -25,8 +25,9 @@ import com.mohamadrezalak.pianolaxpartem.BuildConfig
 import com.mohamadrezalak.pianolaxpartem.R
 import com.mohamadrezalak.pianolaxpartem.core.LocalAppContainer
 import com.mohamadrezalak.pianolaxpartem.core.ui.SectionScaffold
-import com.mohamadrezalak.pianolaxpartem.feature.theory.NoteNameStyle
-import com.mohamadrezalak.pianolaxpartem.feature.theory.NoteNaming
+import com.mohamadrezalak.pianomusic.NoteNameStyle
+import com.mohamadrezalak.pianomusic.NoteNaming
+import com.mohamadrezalak.pianolaxpartem.core.util.toFaDigits
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
@@ -64,7 +65,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 onSelect = { container.settings.setNoteNameStyle(NoteNameStyle.ENGLISH) },
             )
             val preview = listOf(60, 62, 64, 65, 67).joinToString("  ") {
-                NoteNaming.fullName(it, settings.noteNameStyle)
+                NoteNaming.fullName(it, settings.noteNameStyle).toFaDigits()
             }
             Text(
                 text = stringResource(R.string.settings_preview, preview),
