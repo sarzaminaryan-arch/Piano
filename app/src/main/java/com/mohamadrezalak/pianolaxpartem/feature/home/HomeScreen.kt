@@ -41,6 +41,7 @@ import com.mohamadrezalak.pianolaxpartem.core.navigation.AppSection
 import com.mohamadrezalak.pianolaxpartem.core.ui.piano.labelRes
 import com.mohamadrezalak.pianolaxpartem.core.ui.theme.LocalIsDarkTheme
 import com.mohamadrezalak.pianolaxpartem.core.ui.theme.successColor
+import com.mohamadrezalak.pianomusic.ConnectionStatus
 
 @Composable
 fun HomeScreen(

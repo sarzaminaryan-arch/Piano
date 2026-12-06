@@ -1,4 +1,4 @@
-package com.mohamadrezalak.pianolaxpartem.feature.piano
+package com.mohamadrezalak.pianolaxpartem.core.piano
 
 /** پیام‌های MIDI که اپ به آن‌ها اهمیت می‌دهد. بقیهٔ پیام‌ها (Aftertouch و…) نادیده گرفته می‌شوند. */
 sealed interface MidiMessage {
