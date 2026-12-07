@@ -1,0 +1,2 @@
+a22ca7fb266404bd22d64ac4100b0d2a9fd7de3a369a081acc5ce309f23573ce  dist/piano-145B-parmis-1.0.0.apk
+85b22ddfe44e28f53e0b9ca2b445f9b4529def348f2de4f04d0e5cecac0b611b  dist/piano-145B-parmis-debug.apk
