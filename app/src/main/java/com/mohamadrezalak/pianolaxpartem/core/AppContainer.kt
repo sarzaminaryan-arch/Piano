@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.mohamadrezalak.pianolaxpartem.core.audio.AudioBridge
 import com.mohamadrezalak.pianolaxpartem.core.health.HealthRunner
 import com.mohamadrezalak.pianolaxpartem.core.navigation.FeatureRegistry
+import com.mohamadrezalak.pianolaxpartem.core.practice.ProgressStore
 import com.mohamadrezalak.pianolaxpartem.core.piano.PianoConnectionManager
 import com.mohamadrezalak.pianolaxpartem.core.settings.SettingsRepository
 import com.mohamadrezalak.pianoaudio.player.AudioEngine
@@ -35,9 +36,18 @@ class AppContainer(application: Application) {
         AudioBridge(noteInput, pianoConnection, audioEngine, settings, diagnosticsLog)
     }
 
+    /**
+     * پیشرفت کاربر (درس‌ها، ستارهٔ آهنگ‌ها، روزهای تمرین).
+     * فقط DataStore — بدون Room و بدون Migration، طبق تصمیم نسخهٔ ۱.
+     */
+    val progressStore: ProgressStore by lazy {
+        ProgressStore(appContext, diagnosticsLog)
+    }
+
     val healthRunner: HealthRunner by lazy {
         HealthRunner(appContext, diagnosticsLog) {
-            FeatureRegistry.modules.flatMap { it.healthChecks(this) }
+            FeatureRegistry.modules.plus(FeatureRegistry.hiddenHealthModules)
+                .flatMap { it.healthChecks(this) }
         }
     }
 }

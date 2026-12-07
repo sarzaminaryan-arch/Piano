@@ -11,8 +11,8 @@ android {
         applicationId = "com.mohamadrezalak.pianolaxpartem"
         minSdk = 23
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.5.0"
+        versionCode = 7
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -71,6 +71,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.coroutines.android)
+    // ذخیرهٔ پیشرفت — فقط DataStore، بدون Room (طبق قانون این نسخه).
+    implementation(libs.androidx.datastore.preferences)
 
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

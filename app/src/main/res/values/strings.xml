@@ -154,4 +154,70 @@
     <string name="settings_synth_alongside_hint">وقتی روشن باشد، نتی که روی پیانو می‌زنید هم از بلندگوی گوشی شنیده می‌شود. پیش‌فرض خاموش است تا صدای دوبل نداشته باشید.</string>
     <string name="settings_synth_note">صدای داخلی برای وقتی است که پیانو وصل نیست، یا برای نت‌هایی که خودِ اپ می‌نوازد (نمایش شنیدنی، تمرین راهنما).</string>
     <string name="settings_audio_error">%1$s</string>
+
+    <!-- یادگیری -->
+    <string name="section_learn_title">یادگیری</string>
+    <string name="section_learn_subtitle">۵ درس کوتاه، از کیبورد تا یک قطعهٔ ساده</string>
+    <string name="section_quiz_title">کوییز نت‌شناس</string>
+    <string name="section_quiz_subtitle">نت روی حامل را پیدا کن و بزن</string>
+    <string name="section_songs_title">آهنگ‌ها</string>
+    <string name="section_songs_subtitle">سه قطعهٔ سادهٔ دست راست، با ستاره</string>
+
+    <string name="learn_intro">درس‌ها را به ترتیب برو. هر درس یک کوییز دارد؛ ۸۰٪ یا بیشتر یعنی قبول و درس بعد باز می‌شود. رد شدن چیزی را قفل نمی‌کند، فقط پیشنهاد مرور می‌دهد.</string>
+    <string name="learn_stat_done">درس تمام‌شده</string>
+    <string name="learn_stat_streak">روز پشت‌سرهم</string>
+    <string name="learn_day_unit">روز</string>
+    <string name="learn_lesson_meta">%1$s کارت • %2$s سؤال</string>
+    <string name="learn_locked_hint">بعد از قبولی در درس %1$s باز می‌شود</string>
+
+    <string name="lesson_title_fmt">درس %1$s — %2$s</string>
+    <string name="lesson_card_progress">کارت %1$s از %2$s</string>
+    <string name="lesson_next_card">کارت بعدی</string>
+    <string name="lesson_start_practice">شروع تمرین</string>
+    <string name="lesson_skip_to_practice">رد کردن کارت‌ها</string>
+    <string name="lesson_retry">از اول</string>
+    <string name="lesson_result_title">درس تمام شد</string>
+    <string name="lesson_result_body">اگر نتیجه ۸۰٪ یا بیشتر بود، این درس ذخیره شد و درس بعد باز است.</string>
+
+    <string name="lesson_result_retry_title">نزدیک بود</string>
+    <string name="lesson_result_score">%1$s٪ از %2$s٪ لازم برای قبولی</string>
+    <string name="lesson_result_retry_body">این درس قفل نمی‌شود و نمره‌ات جایی نمی‌رود؛ کارت‌ها را یک بار مرور کن و دوباره بزن.</string>
+    <string name="practice_next_note">نت بعدی: %1$s</string>
+    <string name="practice_progress_fmt">%1$s از %2$s نت</string>
+    <string name="practice_errors_fmt">%1$s خطا تا اینجا</string>
+    <string name="practice_live_stats">دقت %1$s٪ • خطا %2$s • درنگ %3$s</string>
+    <string name="practice_report_inline">دقت فعلی: %1$s٪</string>
+
+    <string name="quiz_question_fmt">سؤال %1$s از %2$s</string>
+    <string name="quiz_correct">درست بود.</string>
+    <string name="quiz_wrong">درستش این بود: %1$s</string>
+    <string name="quiz_next_question">سؤال بعدی</string>
+    <string name="quiz_show_result">دیدن نتیجه</string>
+
+    <string name="quiz_intro">یک نت روی حامل می‌بینی؛ همان نت را روی کیبورد بزن. بازخورد فوری است. فقط کلیدهای سفید اکتاو میانی.</string>
+    <string name="quiz_find_note">این نت کدام است؟</string>
+    <string name="quiz_stat_correct">درست</string>
+    <string name="quiz_stat_wrong">غلط</string>
+    <string name="quiz_stat_accuracy">دقت</string>
+    <string name="quiz_feedback_correct">درست بود: %1$s</string>
+    <string name="quiz_feedback_wrong">%1$s زدی؛ درستش %2$s بود</string>
+    <string name="quiz_next_note">نت بعدی</string>
+    <string name="quiz_reset">صفر کردن شمارنده‌ها</string>
+
+    <string name="songs_intro">هر آهنگ را با «صبر کن تا بزنم» بزن. ستاره بر اساس دقت: ۸۰٪ دو ستاره، ۹۵٪ سه ستاره.</string>
+    <string name="song_meta">%1$s نت • دست راست</string>
+    <string name="song_wait_hint">نت هایلایت‌شده را بزن؛ اپ منتظر می‌ماند و چیزی را از دست نمی‌دهی.</string>
+    <string name="song_retry">دوباره بزن</string>
+
+    <string name="report_title">گزارش تمرین</string>
+    <string name="report_accuracy">دقت %1$s٪ — %2$s درست، %3$s غلط</string>
+    <string name="report_worst_notes">سه نت پرخطا:</string>
+    <string name="report_worst_note_row">%1$s) %2$s (شمارهٔ %3$s) — %4$s بار</string>
+    <string name="report_no_errors">هیچ نتی اشتباه زده نشد.</string>
+    <string name="report_hesitation">%1$s بار بیش از ۳ ثانیه درنگ کردی.</string>
+    <string name="report_advice_title">توصیه</string>
+    <string name="report_advice_evidence">بر پایهٔ %1$s مورد در همین تمرین</string>
+    <string name="report_open_lesson">مرور درس %1$s: %2$s</string>
+
+    <string name="action_done">تمام</string>
 </resources>

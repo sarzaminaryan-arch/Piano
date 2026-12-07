@@ -70,3 +70,71 @@ jobs:
             */build/test-results/**
             gradle-build.log
           if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # انتشار APK برای تگ نسخه (مثلاً v0.5.0) — یا اجرای دستی همین job.
+  #
+  # چرا Release و نه فقط Artifact: کاربر لینک ثابت و قابل اشتراک می‌خواهد؛ Artifact
+  # پس از مدتی پاک می‌شود و برای دانلود نیاز به ورود به گیت‌هاب دارد.
+  # اگر Release ممکن نبود (مثلاً تگ نبود)، APK همچنان در Artifact همین اجرا هست.
+  # ---------------------------------------------------------------------------
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle (cache)
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Test and build debug APK
+        run: ./gradlew test assembleDebug --stacktrace --console=plain
+
+      # نام فایل عمداً نسخه‌دار است تا دو نسخه روی گوشی قابل تشخیص باشند.
+      - name: Rename APK
+        run: |
+          set -e
+          version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)
+          src=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          cp "$src" "piano_laxpartem-v${version}.apk"
+          ls -l piano_laxpartem-v*.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: piano_laxpartem-release-apk
+          path: piano_laxpartem-v*.apk
+          if-no-files-found: error
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', github.run_number) }}
+          name: Piano Laxpartem ${{ github.ref_type == 'tag' && github.ref_name || github.run_number }}
+          files: piano_laxpartem-v*.apk
+          fail_on_unmatched_files: true
+          body: |
+            نسخهٔ سبک و نصب‌شدنی Piano Laxpartem (دیباگ).
+
+            - فایل: `piano_laxpartem-v*.apk` — امضاشده با کلید دیباگ، برای تست دستی
+            - حداقل اندروید: ۸ (API ۲۳)
+            - بدون دسترسی اینترنت؛ هیچ داده‌ای از گوشی بیرون نمی‌رود
+
+            نصب: فایل را دانلود کن، برای مرورگر «نصب از منبع ناشناس» را روشن کن و
+            هشدار Play Protect را با «نصب همچنان» رد کن.
