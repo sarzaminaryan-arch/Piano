@@ -13,6 +13,7 @@ import android.os.HandlerThread
 import android.os.Looper
 import com.mohamadrezalak.pianolog.DiagnosticsLog
 import com.mohamadrezalak.pianomidi.ConnectionCoordinator
+import com.mohamadrezalak.pianomidi.DeviceTimestamp
 import com.mohamadrezalak.pianomidi.InputEchoGuard
 import com.mohamadrezalak.pianomidi.MidiDeviceCandidate
 import com.mohamadrezalak.pianomidi.MidiMessage
@@ -361,10 +362,8 @@ class PianoConnectionManager(
      * زمان یک مبدأ ناشناخته است. تنها زمانی از آن استفاده می‌کنیم که مثبت و در بازهٔ
      * معقول (کمتر از یک ساعت از مبدأ دلخواه) باشد؛ وگرنه `System.nanoTime()`.
      */
-    private fun deviceTimestampNs(timestamp: Long): Long? {
-        if (timestamp <= 0L || timestamp > MAX_TRUSTED_TIMESTAMP_NS) return null
-        return timestamp
-    }
+    private fun deviceTimestampNs(timestamp: Long): Long? =
+        if (DeviceTimestamp.isTrusted(timestamp)) timestamp else null
 
     private fun recordTimestamp(timestamp: Long) {
         if (deviceTimestampNs(timestamp) == null) invalidTimestamps.incrementAndGet()
@@ -553,8 +552,6 @@ class PianoConnectionManager(
 
     private companion object {
         const val TAG = "PianoConnection"
-        /** یک ساعت؛ بزرگ‌تر از این یعنی مبدأ زمان نامعتبر است. */
-        const val MAX_TRUSTED_TIMESTAMP_NS = 3_600_000_000_000L
         const val STATS_PUBLISH_INTERVAL_MS = 250L
     }
 }
