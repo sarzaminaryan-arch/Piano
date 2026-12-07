@@ -130,6 +130,9 @@ class PianoConnectionManager(
         if (started) return
         started = true
         try {
+            // overload با Handler در API 33 منسوخ شده و نسخهٔ Executor از 33 لازم است؛
+            // چون minSdk = 23 است، عمداً روی همان overload با Handler می‌مانیم.
+            @Suppress("DEPRECATION")
             manager.registerDeviceCallback(deviceCallback, mainHandler)
             log.info(TAG, "MIDI device callback registered")
         } catch (e: Throwable) {
@@ -538,6 +541,7 @@ class PianoConnectionManager(
 
     fun shutdown() {
         try {
+            @Suppress("DEPRECATION")
             if (started) midiManager?.unregisterDeviceCallback(deviceCallback)
         } catch (e: Throwable) {
             log.warn(TAG, "unregisterDeviceCallback failed: ${e.message}")
