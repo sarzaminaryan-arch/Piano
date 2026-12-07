@@ -3,27 +3,59 @@ package com.mohamadrezalak.pianomidi
 /**
  * تصمیم دربارهٔ زمان رویداد که دستگاه در `MidiReceiver.onSend` می‌دهد.
  *
- * واقعیت: خیلی از دستگاه‌های USB-MIDI این مقدار را صفر می‌دهند، بعضی زمان مبدأ نامشخص و
- * بعضی زمان درست می‌دهند. سیاست ما:
+ * **نکتهٔ مهم (باگ رفع‌شده):** این مقدار بر پایهٔ `System.nanoTime()` است، یعنی زمان از
+ * **لحظهٔ بوت گوشی** — نه از یک بازهٔ کوچک مطلق. گوشی‌ای که دو روز روشن بوده، مقدار
+ * ~`1.73e14` می‌دهد. اگر بازه را «مطلق و کوچک» بگیریم (مثلاً تا ۱ ساعت)، همهٔ زمان‌های
+ * سالم دستگاه رد می‌شوند و اپ همیشه به زمان رسیدن برمی‌گردد. پس بازه باید **نسبی به الان**
+ * باشد.
  *
- * | مقدار دستگاه | تصمیم |
+ * سیاست:
+ *
+ * | شرط | تصمیم |
  * |---|---|
- * | ۰ | نامعتبر → `System.nanoTime()` |
- * | منفی | نامعتبر → `System.nanoTime()` |
- * | ۱ تا ۳٬۶۰۰٬۰۰۰٬۰۰۰٬۰۰۰ (یعنی تا ۱ ساعت) | معتبر → همان استفاده می‌شود |
- * | بیش از ۱ ساعت | نامعتبر → `System.nanoTime()` |
+ * | `ts == 0` یا منفی | نامعتبر → `System.nanoTime()` |
+ * | `ts` در `now - 2s … now + 50ms` | معتبر → همان استفاده می‌شود |
+ * | `ts` بیرون این بازه | نامعتبر → `System.nanoTime()` |
  *
- * چرا سقف یک ساعت: این API مبدأ را تضمین نمی‌کند؛ اگر عدد در حد زمان epoch باشد
- * （~۱٫۷×۱۰¹⁸ نانوثانیه)، مخلوط شدنش با `System.nanoTime()` زمان‌بندی را نابود می‌کند.
+ * چرا این بازه:
+ * - `now - 2s`: بافرهای MIDI هرگز ۲ ثانیه عقب نیستند؛ عقب‌تر یعنی مبدأ دیگری دارد.
+ * - `now + 50ms`: کمی رواداری برای اختلاف ساعت‌ها؛ بیشتر از این یعنی ساعت ناهمگام.
  */
 object DeviceTimestamp {
 
-    const val MAX_TRUSTED_NS = 3_600_000_000_000L // ۱ ساعت
+    /** چقدر عقب‌تر از «الان» هنوز معقول است. */
+    const val MAX_AGE_NS = 2_000_000_000L // ۲ ثانیه
 
-    /** آیا مقدار داده‌شده از سوی دستگاه قابل اعتماد است؟ */
-    fun isTrusted(deviceValueNs: Long): Boolean = deviceValueNs in 1..MAX_TRUSTED_NS
+    /** چقدر جلوتر از «الان» هنوز معقول است. */
+    const val MAX_FUTURE_NS = 50_000_000L // ۵۰ میلی‌ثانیه
+
+    /**
+     * آیا مقدار دستگاه با توجه به «الان» قابل اعتماد است؟
+     *
+     * @param deviceValueNs مقدار `timestamp` از `MidiReceiver.onSend`
+     * @param nowNs مقدار `System.nanoTime()` همان لحظه
+     */
+    fun isTrusted(deviceValueNs: Long, nowNs: Long): Boolean {
+        if (deviceValueNs <= 0L) return false
+        // تفاضل به‌جای جمع، تا با مقدارهای نزدیک Long.MAX سرریز نشود.
+        return if (deviceValueNs >= nowNs) {
+            deviceValueNs - nowNs <= MAX_FUTURE_NS
+        } else {
+            nowNs - deviceValueNs <= MAX_AGE_NS
+        }
+    }
 
     /** زمان رویداد برای استفاده: یا خود مقدار دستگاه، یا زمان محلی. */
-    fun resolve(deviceValueNs: Long, nanoTime: () -> Long): Long =
-        if (isTrusted(deviceValueNs)) deviceValueNs else nanoTime()
+    fun resolve(deviceValueNs: Long, nowNs: Long, nanoTime: () -> Long): Long =
+        if (isTrusted(deviceValueNs, nowNs)) deviceValueNs else nanoTime()
+
+    /** خروجی انسانی برای لاگ عیب‌یابی (انگلیسی، مثل بقیهٔ لاگ‌ها). */
+    fun describe(deviceValueNs: Long, nowNs: Long): String = when {
+        deviceValueNs <= 0L -> "invalid: non-positive ($deviceValueNs)"
+        deviceValueNs >= nowNs && deviceValueNs - nowNs > MAX_FUTURE_NS ->
+            "invalid: ${(deviceValueNs - nowNs) / 1_000_000}ms in the future"
+        deviceValueNs < nowNs && nowNs - deviceValueNs > MAX_AGE_NS ->
+            "invalid: ${(nowNs - deviceValueNs) / 1_000_000}ms in the past"
+        else -> "valid: ${(deviceValueNs - nowNs) / 1_000_000}ms offset"
+    }
 }

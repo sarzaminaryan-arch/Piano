@@ -296,12 +296,18 @@ class PianoConnectionManager(
 
     private fun buildParser(port: MidiOutputPort): MidiParser = MidiParser { message ->
         // پژواکِ چیزی که خودمان فرستادیم، ورودی کاربر نیست.
-        if (message is MidiMessage.NoteOn && echoGuard.isEcho(message.note, isOn = true)) {
-            log.debugRateLimited(TAG, "Ignored echoed note-on: ${message.note}")
-            return@MidiParser
+        // شمارنده و جزئیات در echoGuard نگه داشته می‌شود تا اگر نتی «گم» شد قابل ردیابی باشد.
+        val echoed = when (message) {
+            is MidiMessage.NoteOn -> echoGuard.isEcho(message.note, isOn = true)
+            is MidiMessage.NoteOff -> echoGuard.isEcho(message.note, isOn = false)
+            else -> false
         }
-        if (message is MidiMessage.NoteOff && echoGuard.isEcho(message.note, isOn = false)) {
-            log.debugRateLimited(TAG, "Ignored echoed note-off: ${message.note}")
+        if (echoed) {
+            val count = echoGuard.swallowedCount()
+            if (count == 1L || count % ECHO_LOG_EVERY == 0L) {
+                log.info(TAG, echoGuard.describe() ?: "echo guard swallowed a message")
+            }
+            log.debugRateLimited(TAG, "Ignored echoed message: ${echoGuard.lastSwallowed()}")
             return@MidiParser
         }
         messagesReceived.incrementAndGet()
@@ -335,12 +341,20 @@ class PianoConnectionManager(
         override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) {
             bytesReceived.addAndGet(count.toLong())
             lastSendAt.set(System.currentTimeMillis())
-            recordTimestamp(timestamp)
             activeSensingCount.addAndGet(countActiveSensing(msg, offset, count))
             try {
-                val ns = deviceTimestampNs(timestamp)
+                // «الان» یک بار خوانده می‌شود تا اعتبارسنجی و تصمیم روی یک لحظه باشند.
+                val now = System.nanoTime()
+                val ns = deviceTimestampNs(timestamp, now)
                 if (ns != null) {
                     currentEventTimestampNs = ns
+                } else {
+                    // مهم: مقدار کهنه را نگه نمی‌داریم. اگر یک بافر زمان معتبر داشته باشد و
+                    // بافر بعدی صفر بدهد، استفاده از زمان قبلی یعنی «زمان وهمی» برای نت‌های
+                    // جدید. پس همان «الان» را می‌گذاریم.
+                    currentEventTimestampNs = now
+                    invalidTimestamps.incrementAndGet()
+                    logTimestampRejection(timestamp, now)
                 }
                 parser.feed(msg, offset, count)
             } catch (e: Throwable) {
@@ -358,15 +372,25 @@ class PianoConnectionManager(
     private fun eventTimestampNs(): Long = currentEventTimestampNs ?: System.nanoTime()
 
     /**
-     * `MidiReceiver.onSend` در بسیاری از دستگاه‌های USB زمان را صفر می‌دهد و در بعضی دیگر
-     * زمان یک مبدأ ناشناخته است. تنها زمانی از آن استفاده می‌کنیم که مثبت و در بازهٔ
-     * معقول (کمتر از یک ساعت از مبدأ دلخواه) باشد؛ وگرنه `System.nanoTime()`.
+     * `MidiReceiver.onSend` در بعضی دستگاه‌های USB زمان را صفر می‌دهد و در بعضی مبدأ
+     * ناشناخته دارد. سیاست کامل در [DeviceTimestamp] است؛ خلاصه: بازه **نسبی به `now`**
+     * (۲ ثانیه عقب، ۵۰ میلی‌ثانیه جلو) است، نه یک بازهٔ مطلق.
      */
-    private fun deviceTimestampNs(timestamp: Long): Long? =
-        if (DeviceTimestamp.isTrusted(timestamp)) timestamp else null
+    private fun deviceTimestampNs(timestamp: Long, now: Long): Long? =
+        if (DeviceTimestamp.isTrusted(timestamp, now)) timestamp else null
 
-    private fun recordTimestamp(timestamp: Long) {
-        if (deviceTimestampNs(timestamp) == null) invalidTimestamps.incrementAndGet()
+    /**
+     * رد شدن زمان‌ها را کم‌حرف لاگ می‌کنیم (اولین بار، و هر [TIMESTAMP_LOG_EVERY] بار).
+     * اگر زمانی کسی ببیند «نت‌ها دیر می‌آیند»، این خط نشان می‌دهد مقصر زمان دستگاه بوده یا نه.
+     */
+    private fun logTimestampRejection(timestamp: Long, now: Long) {
+        val count = invalidTimestamps.get()
+        if (count == 1L || count % TIMESTAMP_LOG_EVERY == 0L) {
+            log.info(
+                TAG,
+                "Device timestamp rejected #$count: ${DeviceTimestamp.describe(timestamp, now)}",
+            )
+        }
     }
 
     private fun countActiveSensing(msg: ByteArray, offset: Int, count: Int): Long {
@@ -553,5 +577,11 @@ class PianoConnectionManager(
     private companion object {
         const val TAG = "PianoConnection"
         const val STATS_PUBLISH_INTERVAL_MS = 250L
+
+        /** هر چند رد شدنِ زمان یک خط لاگ بنویسیم (اولین بار همیشه نوشته می‌شود). */
+        const val TIMESTAMP_LOG_EVERY = 200L
+
+        /** هر چند پژواکِ بلعیده‌شده یک خط لاگ بنویسیم (اولین بار همیشه نوشته می‌شود). */
+        const val ECHO_LOG_EVERY = 50L
     }
 }

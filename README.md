@@ -1,4 +1,4 @@
-# piano_laxpartem — اپ اندروید آموزش پیانو (نسخهٔ ۰٫۴٫۰)
+# piano_laxpartem — اپ اندروید آموزش پیانو (نسخهٔ ۰٫۴٫۱)
 
 اپ اندروید آموزش پیانو برای Yamaha P-145 (اتصال با کابل USB)، فارسی و راست‌به‌چپ، بدون اینترنت و بدون تبلیغات.
 توسعه‌دهنده: mohamadrezalak
@@ -70,14 +70,14 @@ app          → همه           ← UI، ناوبری، AppContainer
 
 ## تست‌ها
 
-۱۰۹ تست واحد در چهار ماژول، همه در CI اجرا می‌شوند (`./gradlew test`):
+۱۲۰ تست واحد در چهار ماژول، همه در CI اجرا می‌شوند (`./gradlew test`):
 
 - `MidiOutTest` (۱۸) — بایت‌های فرستادن نت/پدال/برنامه به پیانو
-- `InputEchoGuardTest` (۹) — نت ارسالی به‌عنوان ورودی ثبت نشود
-- `DeviceTimestampTest` (۶) — سیاست زمان دستگاه
+- `InputEchoGuardTest` (۱۵) — نت ارسالی به‌عنوان ورودی ثبت نشود + شمارندهٔ موارد بلعیده‌شده
+- `DeviceTimestampTest` (۱۱) — سیاست زمان دستگاه: بازهٔ **نسبی به now** (۲s عقب، ۵۰ms جلو)
 - `MidiParserTest` (۲۳) — running status، Active Sensing یاماها، SysEx، پیام تقسیم‌شده بین دو بافر،
   offset/count، پدال، شمارندهٔ Real-Time
-- `ConnectionCoordinatorTest` (۱۲) — debounce، flapping، پاسخ کهنه، جابه‌جایی به دستگاه بهتر
+- `ConnectionCoordinatorTest` (۱۵) — debounce، flapping، پاسخ کهنه، جابه‌جایی به دستگاه بهتر
 - `PianoDeviceSelectorTest` (۹) — انتخاب دستگاه درست وقتی چند دستگاه MIDI وصل است
 - `NoteInputHubTest` (۱۲) — مسیر مشترک نت‌ها، پدال، دامنهٔ شدت، ساعت تزریقی
 - `NoteNamingTest` (۷) — نام نت، اکتاو، جابه‌جایی اکتاو
