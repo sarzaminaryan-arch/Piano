@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -75,6 +75,21 @@ jobs:
             dist/SHA256SUMS.txt
             dist/SIGNATURE.txt
           if-no-files-found: error
+
+      # فقط در اجرای دستی (workflow_dispatch): فایل APK در مخزن گذاشته می‌شود
+      # تا بتوان آن را بدون ورود به گیت‌هاب دانلود کرد. در push عادی اجرا نمی‌شود.
+      - name: Publish APK into repository (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git config user.name "piano-ci"
+          git config user.email "piano-ci@users.noreply.github.com"
+          mkdir -p artifacts
+          cp dist/piano-145B-parmis-1.0.0.apk artifacts/
+          cp dist/SHA256SUMS.txt artifacts/
+          cp dist/SIGNATURE.txt artifacts/
+          git add -f artifacts
+          git commit -m "CI: فایل APK نسخهٔ ۱٫۰٫۰ (piano-145B-parmis) [skip ci]"
+          git push
 
       - name: Upload APK (debug)
         uses: actions/upload-artifact@v4
