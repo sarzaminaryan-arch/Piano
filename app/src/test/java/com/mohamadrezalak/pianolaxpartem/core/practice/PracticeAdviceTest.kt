@@ -64,8 +64,9 @@ class PracticeAdviceTest {
             report(
                 accuracy = 70,
                 wrongHits = 3,
-                top = listOf(NoteError(60, 2), NoteError(62, 1)),
-                kinds = 2,
+                // هر نت فقط یک بار: قاعدهٔ «همان یک نت» نباید برنده شود.
+                top = listOf(NoteError(60, 1), NoteError(62, 1), NoteError(64, 1)),
+                kinds = 3,
             ),
         )
         assertEquals(3, advice.evidenceCount)
