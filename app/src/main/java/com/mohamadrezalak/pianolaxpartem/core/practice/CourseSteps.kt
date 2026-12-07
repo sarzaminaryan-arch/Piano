@@ -37,5 +37,5 @@ object CourseSteps {
      * برای کاربر فارسی‌زبان گویاتر است.
      */
     fun noteLabel(note: Int, style: NoteNameStyle): String =
-        toFaDigits(NoteNaming.letterName(note, style))
+        NoteNaming.letterName(note, style).toFaDigits()
 }
