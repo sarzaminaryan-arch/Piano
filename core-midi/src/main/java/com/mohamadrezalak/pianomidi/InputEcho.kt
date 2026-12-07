@@ -7,14 +7,33 @@ import java.util.concurrent.atomic.AtomicLong
  * دوباره روی پورت خروجی برمی‌گردانند. اگر این پیام‌ها به‌عنوان ورودی کاربر ثبت شوند،
  * اپ نت‌هایی را «می‌بیند» که کاربر نزده است — و ارزیابی تمرین کاملاً خراب می‌شود.
  *
- * قاعده: فقط وقتی پیام نادیده گرفته می‌شود که **همان شمارهٔ نت** و **همان نوع پیام**
- * (note-on یا note-off) را کمی قبل خودمان فرستاده باشیم. نت دیگر، یا همان نت با نوع دیگر،
- * هرگز بلعیده نمی‌شود. پنجره کوتاه است تا اگر کاربر واقعاً همان نت را زد، از دست نرود.
+ * ## قاعده برای note-on
  *
- * **ردیابی:** هر بار که پیامی بلعیده می‌شود شمارندهٔ [swallowedCount] بالا می‌رود و
- * جزئیات آخرین مورد در [lastSwallowed] می‌ماند. `PianoConnectionManager` این را دوره‌ای
- * در لاگ می‌نویسد؛ اگر روزی حس شد نتی که کاربر زده «گم» شده، از همان لاگ می‌شود فهمید
- * کدام نت و با چه فاصله‌ای بلعیده شده است.
+ * فقط وقتی بلعیده می‌شود که **همان شمارهٔ نت** را کمی قبل خودمان با note-on فرستاده
+ * باشیم. نت دیگر هرگز بلعیده نمی‌شود.
+ *
+ * ## قاعده برای note-off (مهم — قبلاً باگ بود)
+ *
+ * note-off ورودی **فقط وقتی** بلعیده می‌شود که note-on **همان نت** را هم از پژواک
+ * بلعیده باشیم. دلیلش ساده است: اگر note-on را بلعیدیم یعنی آن نت «نت کاربر» ثبت نشد؛
+ * حالا اگر note-off را هم بلعیدیم، مصرف‌کننده اصلاً از وجود آن نت باخبر نمی‌شود و
+ * مجموعهٔ نت‌های فعال سالم می‌ماند. اما اگر note-on را بلعیدیم **نه** (یا کاربر آن نت را
+ * خودش زد)، بلعیدن note-off یعنی مصرف‌کننده یک نت **ماندگار** می‌بیند که هرگز رها
+ * نمی‌شود — بدترین حالت ممکن برای ارزیابی، چون تا پایان درس یک نت قلابی فعال می‌ماند.
+ *
+ * ## مصالحهٔ شناخته‌شده (مستند)
+ *
+ * اگر کاربر **همان نتی** را که خودمان فرستادیم، ۱۰۰ms بعد خودش بزند، آن note-on پژواک
+ * حساب می‌شود و بلعیده می‌شود (چون از پیام درست تشخیص‌دادنی نیست). ولی note-off او دیگر
+ * بلعیده **نمی‌شود**، پس وضعیت نت‌ها سالم می‌ماند. این تنها هزینه‌اش «از دست رفتن یک نت
+ * تکراری» است که در [swallowedCount] شمرده و در لاگ ثبت می‌شود.
+ *
+ * ## ردیابی
+ *
+ * هر بار که پیامی بلعیده می‌شود شمارندهٔ [swallowedCount] بالا می‌رود و جزئیات آخرین
+ * مورد در [lastSwallowed] می‌ماند. `PianoConnectionManager` این را دوره‌ای در لاگ
+ * می‌نویسد؛ اگر روزی حس شد نتی که کاربر زده «گم» شده، از همان لاگ می‌شود فهمید کدام نت
+ * و با چه فاصله‌ای بلعیده شده است.
  */
 class InputEchoGuard(
     private val windowMs: Long = DEFAULT_WINDOW_MS,
@@ -31,6 +50,17 @@ class InputEchoGuard(
     )
 
     private val sent = ArrayDeque<Sent>()
+
+    /**
+     * نت‌هایی که note-on شان بلعیده شد → لحظهٔ بلعیدن.
+     *
+     * note-off ورودی فقط برای همین نت‌ها **و فقط داخل همان پنجرهٔ ۱۵۰ms** بلعیده
+     * می‌شود. پنجره لازم است: اگر نت‌ها را تا ابد باز نگه داریم، کاربری که ۵ ثانیه بعد
+     * همان نت را می‌زند، note-on‌اش ثبت می‌شود ولی note-off‌اش بلعیده می‌شد و یک نت
+     * ماندگار می‌ساخت — همان باگی که می‌خواستیم رفع کنیم.
+     */
+    private val swallowedOn = HashMap<Int, Long>()
+
     private val swallowed = AtomicLong()
 
     @Volatile
@@ -46,22 +76,49 @@ class InputEchoGuard(
         sent.addLast(Sent(note, isOn, now))
     }
 
-    /** آیا این پیام ورودی، پژواکِ چیزی است که خودمان فرستادیم؟ */
+    /**
+     * آیا این پیام ورودی را باید به‌عنوان پژواک نادیده گرفت؟
+     *
+     * - **note-on:** اگر همان نت را کمی قبل با note-on فرستاده باشیم.
+     * - **note-off:** فقط اگر note-on همان نت را هم بلعیده باشیم، و فقط داخل همان
+     *   پنجرهٔ زمانی (وگرنه نت ماندگار می‌شود — باگ واقعی که رفع شد).
+     */
     @Synchronized
     fun isEcho(note: Int, isOn: Boolean, now: Long = clock()): Boolean {
         prune(now)
-        val match = sent.firstOrNull { it.note == note && it.isOn == isOn } ?: return false
+        if (!isOn) {
+            // رها کردن: تنها پژواکِ یک note-on بلعیده‌شده **داخل همان پنجره**.
+            val swallowedAt = swallowedOn[note] ?: return false
+            if (now - swallowedAt > windowMs) {
+                // پنجره گذشته؛ این رها کردن مال کاربر است، نه پژواک.
+                swallowedOn.remove(note)
+                return false
+            }
+            swallowedOn.remove(note)
+            val pending = sent.indexOfFirst { it.note == note && !it.isOn }
+            val age = if (pending >= 0) now - sent[pending].at else 0L
+            if (pending >= 0) sent.removeAt(pending)
+            last = Swallowed(note, false, age, swallowed.incrementAndGet())
+            return true
+        }
+
+        val match = sent.firstOrNull { it.note == note && it.isOn } ?: return false
         sent.remove(match)
-        last = Swallowed(note, isOn, now - match.at, swallowed.incrementAndGet())
+        swallowedOn[note] = now
+        last = Swallowed(note, true, now - match.at, swallowed.incrementAndGet())
         return true
     }
 
     @Synchronized
     fun clear() {
         sent.clear()
+        swallowedOn.clear()
     }
 
     fun pendingCount(): Int = synchronized(this) { sent.size }
+
+    /** نت‌هایی که note-on شان بلعیده شده و منتظر note-off پژواک‌شده هستند. */
+    fun pendingEchoOffs(): Set<Int> = synchronized(this) { swallowedOn.keys.toSet() }
 
     /** چند پیام تا حالا بلعیده شده است (کل عمر این نمونه). */
     fun swallowedCount(): Long = swallowed.get()

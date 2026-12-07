@@ -35,7 +35,9 @@ class InputEchoGuardTest {
     }
 
     @Test
-    fun `note off is distinguished from note on`() {
+    fun `note off is not swallowed when the note on was not swallowed`() {
+        // مهم: اگر note-on ثبت شد (مثلاً کاربر خودش زد) و ما بعداً یک note-on فرستادیم،
+        // بلعیدن note-off ورودی یعنی مصرف‌کننده یک نت ماندگار می‌بیند. نباید بلعیده شود.
         val guard = InputEchoGuard()
         guard.remember(60, isOn = true, now = 1_000)
         assertFalse("رهاشدن، پژواکِ زدن نیست", guard.isEcho(60, isOn = false, 1_010))
@@ -106,17 +108,19 @@ class InputEchoGuardTest {
     @Test
     fun `last swallowed details are kept for the log`() {
         val guard = InputEchoGuard()
+        guard.remember(64, isOn = true, now = 1_000)
         guard.remember(64, isOn = false, now = 1_000)
-        assertTrue(guard.isEcho(64, isOn = false, now = 1_030))
+        assertTrue(guard.isEcho(64, isOn = true, now = 1_030))
+        assertTrue(guard.isEcho(64, isOn = false, now = 1_040))
         val last = requireNotNull(guard.lastSwallowed())
         assertEquals(64, last.note)
         assertFalse(last.isOn)
-        assertEquals(30L, last.ageMs)
-        assertEquals(1L, last.total)
+        assertEquals(20L, last.ageMs)
+        assertEquals(2L, last.total)
         val text = requireNotNull(guard.describe())
         assertTrue(text.contains("note-off"))
         assertTrue(text.contains("64"))
-        assertTrue(text.contains("30ms"))
+        assertTrue(text.contains("20ms"))
     }
 
     @Test
@@ -132,14 +136,14 @@ class InputEchoGuardTest {
     }
 
     @Test
-    fun `same note with different type is never swallowed`() {
-        // خواستهٔ صریح: فقط «همان نت + همان نوع پیام».
+    fun `note off is swallowed only after its note on was swallowed`() {
         val guard = InputEchoGuard()
         guard.remember(60, isOn = true, now = 1_000)
         guard.remember(60, isOn = false, now = 1_000)
-        assertTrue(guard.isEcho(60, isOn = false, 1_010))
-        assertTrue(guard.isEcho(60, isOn = true, 1_010))
+        assertTrue("note-on اول بلعیده می‌شود", guard.isEcho(60, isOn = true, 1_010))
+        assertTrue("حالا note-off پژواک همان نت است", guard.isEcho(60, isOn = false, 1_020))
         assertEquals(2L, guard.swallowedCount())
+        assertEquals("جفت بسته شد", emptySet<Int>(), guard.pendingEchoOffs())
     }
 
     @Test
@@ -149,5 +153,127 @@ class InputEchoGuardTest {
         assertTrue(guard.isEcho(60, true, 1_010))
         assertFalse("یک ارسال، یک پژواک", guard.isEcho(60, true, 1_020))
         assertEquals(1L, guard.swallowedCount())
+    }
+
+    @Test
+    fun `note off is never swallowed without a swallowed note on`() {
+        // حتی اگر خودمان یک note-off فرستاده باشیم، بلاکیدن note-off ورودی ممنوع است
+        // مگر note-on اش بلعیده شده باشد؛ وگرنه نت ماندگار می‌شود.
+        val guard = InputEchoGuard()
+        guard.remember(60, isOn = false, now = 1_000)
+        assertFalse(guard.isEcho(60, isOn = false, now = 1_005))
+        assertEquals(0L, guard.swallowedCount())
+    }
+
+    @Test
+    fun `swallowed note on opens exactly one note off and then closes`() {
+        val guard = InputEchoGuard()
+        guard.remember(60, isOn = true, now = 1_000)
+        guard.remember(60, isOn = false, now = 1_000)
+        assertTrue(guard.isEcho(60, isOn = true, now = 1_010))
+        assertEquals(setOf(60), guard.pendingEchoOffs())
+
+        assertTrue(guard.isEcho(60, isOn = false, now = 1_020))
+        assertEquals(emptySet<Int>(), guard.pendingEchoOffs())
+
+        // بعد از بسته شدن جفت، یک note-off تکراری دیگر بلعیده نمی‌شود.
+        assertFalse(guard.isEcho(60, isOn = false, now = 1_030))
+    }
+
+    @Test
+    fun `note off for a different note is not swallowed`() {
+        val guard = InputEchoGuard()
+        guard.remember(60, isOn = true, now = 1_000)
+        assertTrue(guard.isEcho(60, isOn = true, now = 1_010))
+        // نت ۶۲ هیچ وقت note-on بلعیده‌شده نداشت.
+        assertFalse(guard.isEcho(62, isOn = false, now = 1_020))
+        assertEquals("۶۰ هنوز منتظر note-off است", setOf(60), guard.pendingEchoOffs())
+    }
+
+    @Test
+    fun `user playing the same note 100ms after our send`() {
+        // سناریوی مستندشده: ما نت ۶۰ را برای هایلایت شنیدنی فرستادیم، کاربر ۱۰۰ms بعد
+        // خودش همان نت را می‌زند و رها می‌کند.
+        val guard = InputEchoGuard()
+        guard.remember(60, isOn = true, now = 1_000)
+        guard.remember(60, isOn = false, now = 1_001)
+
+        // ضربهٔ کاربر داخل پنجرهٔ ۱۵۰ms می‌افتد، پس با پژواک اشتباه می‌شود → بلعیده.
+        assertTrue("مصالحهٔ شناخته‌شده", guard.isEcho(60, isOn = true, now = 1_100))
+        // ولی رها کردنش بلعیده نمی‌شود؛ پس مصرف‌کننده نت ماندگار نمی‌بیند.
+        assertFalse("نت ماندگار نمی‌شود", guard.isEcho(60, isOn = false, now = 1_250))
+
+        assertEquals(1L, guard.swallowedCount())
+        // جفت بسته شد: note-off بلعیده‌نشده هم رکورد را پاک کرد، پس هیچ نت ماندگاری
+        // در «منتظر note-off» نمی‌ماند.
+        assertEquals(emptySet<Int>(), guard.pendingEchoOffs())
+    }
+
+    @Test
+    fun `user playing the same note after our send but outside the window`() {
+        // اگر کاربر دیرتر (بیش از ۱۵۰ms) بزند، هیچ‌چیز بلعیده نمی‌شود.
+        val guard = InputEchoGuard()
+        guard.remember(60, isOn = true, now = 1_000)
+        guard.remember(60, isOn = false, now = 1_001)
+
+        assertFalse(guard.isEcho(60, isOn = true, now = 1_200))
+        assertFalse(guard.isEcho(60, isOn = false, now = 1_400))
+        assertEquals(0L, guard.swallowedCount())
+    }
+
+    @Test
+    fun `documented compromise - only the note on is lost`() {
+        // جمع‌بندی مصالحه: از یک نت تکراریِ کاربر حداکثر «یک ضربه» گم می‌شود و
+        // مجموعهٔ نت‌های فعال هرگز قلابی نمی‌ماند.
+        val guard = InputEchoGuard()
+        guard.remember(64, isOn = true, now = 2_000)
+        guard.remember(64, isOn = false, now = 2_001)
+        var active = setOf<Int>()
+
+        // ورودی کاربر
+        val userOn = guard.isEcho(64, isOn = true, now = 2_090)
+        if (!userOn) active = active + 64
+        val userOff = guard.isEcho(64, isOn = false, now = 2_300)
+        if (!userOff) active = active - 64
+
+        assertTrue(userOn)
+        assertFalse(userOff)
+        assertEquals("هیچ نت قلابی فعال نمی‌ماند", emptySet<Int>(), active)
+    }
+
+    @Test
+    fun `clear also drops pending echoed note offs`() {
+        val guard = InputEchoGuard()
+        guard.remember(60, isOn = true, now = 1_000)
+        assertTrue(guard.isEcho(60, isOn = true, now = 1_010))
+        guard.clear()
+        assertEquals(emptySet<Int>(), guard.pendingEchoOffs())
+        assertFalse(guard.isEcho(60, isOn = false, now = 1_020))
+    }
+
+    @Test
+    fun `pending note ons are independent per note`() {
+        val guard = InputEchoGuard()
+        guard.remember(60, isOn = true, now = 1_000)
+        guard.remember(67, isOn = true, now = 1_000)
+        assertTrue(guard.isEcho(60, isOn = true, now = 1_010))
+        assertTrue(guard.isEcho(67, isOn = true, now = 1_010))
+        assertEquals(setOf(60, 67), guard.pendingEchoOffs())
+        assertTrue(guard.isEcho(67, isOn = false, now = 1_020))
+        assertEquals(setOf(60), guard.pendingEchoOffs())
+    }
+
+    @Test
+    fun `stale pending note off cannot swallow a much later user release`() {
+        // اگر بتواند، کاربر نت را می‌زند و رهایش نمی‌کند → نت ماندگار.
+        val guard = InputEchoGuard()
+        guard.remember(60, isOn = true, now = 1_000)
+        assertTrue(guard.isEcho(60, isOn = true, now = 1_010))
+        assertEquals(setOf(60), guard.pendingEchoOffs())
+
+        // ۵ ثانیه بعد کاربر همان نت را می‌زند و رها می‌کند.
+        assertFalse("note-on کاربر ثبت می‌شود", guard.isEcho(60, isOn = true, now = 6_000))
+        assertFalse("رها کردنش هم باید ثبت شود", guard.isEcho(60, isOn = false, now = 6_200))
+        assertEquals(emptySet<Int>(), guard.pendingEchoOffs())
     }
 }
