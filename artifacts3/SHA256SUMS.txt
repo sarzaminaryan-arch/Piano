@@ -1,0 +1,2 @@
+4e2402040b567aff9bfb41cba45335595c0a9af157e991a2df45f6caf46863ba  dist3/piano-atelier-parmis-1.0.0.apk
+426e62eee76e86eb1af70af0e23a39470f1ab79d65c6241f8ded29ed590eb775  dist3/piano-atelier-parmis-debug.apk
