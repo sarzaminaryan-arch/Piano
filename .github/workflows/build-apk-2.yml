@@ -83,18 +83,18 @@ jobs:
       - name: Rename, verify signature and checksum
         run: |
           mkdir -p dist2
-          cp android-app2/app/build/outputs/apk/release/app-release.apk dist2/piano-academy-parmis-1.0.1.apk
+          cp android-app2/app/build/outputs/apk/release/app-release.apk dist2/piano-academy-parmis-1.0.2.apk
           cp android-app2/app/build/outputs/apk/debug/app-debug.apk dist2/piano-academy-parmis-debug.apk
           BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
           "$BUILD_TOOLS/apksigner" verify --print-certs --verbose \
-            dist2/piano-academy-parmis-1.0.1.apk | tee dist2/SIGNATURE.txt
+            dist2/piano-academy-parmis-1.0.2.apk | tee dist2/SIGNATURE.txt
           sha256sum dist2/*.apk | tee dist2/SHA256SUMS.txt
           ls -la dist2
 
       - name: Assert APK really contains the web bundle
         run: |
           set -e
-          APK=dist2/piano-academy-parmis-1.0.1.apk
+          APK=dist2/piano-academy-parmis-1.0.2.apk
           test -f "$APK"
           unzip -l "$APK" | grep -q "assets/www/_next/static/chunks" \
             || { echo "::error::_next assets are missing from the APK"; exit 1; }
@@ -109,7 +109,7 @@ jobs:
         with:
           name: piano-academy-parmis-release-apk
           path: |
-            dist2/piano-academy-parmis-1.0.1.apk
+            dist2/piano-academy-parmis-1.0.2.apk
             dist2/SHA256SUMS.txt
             dist2/SIGNATURE.txt
           if-no-files-found: error
@@ -121,7 +121,7 @@ jobs:
           git config user.name "piano-ci"
           git config user.email "piano-ci@users.noreply.github.com"
           mkdir -p artifacts2
-          cp dist2/piano-academy-parmis-1.0.1.apk artifacts2/
+          cp dist2/piano-academy-parmis-1.0.2.apk artifacts2/
           cp dist2/SHA256SUMS.txt artifacts2/
           cp dist2/SIGNATURE.txt artifacts2/
           git add -f artifacts2

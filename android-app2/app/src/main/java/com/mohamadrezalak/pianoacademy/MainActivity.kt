@@ -162,10 +162,15 @@ class MainActivity : android.app.Activity() {
 
     private fun reportDiag(message: String) {
         if (diagShown) return
+        // خطاهای «بازیابی» React (#418، #419، #423، #425) یعنی React درخت را دوباره
+        // ساخته و اپ سالم است؛ این‌ها را نشان نمی‌دهیم تا فقط خطاهای واقعی دیده شوند.
+        if (BENIGN.any { message.contains(it) }) return
         diagShown = true
         runOnUiThread {
             diag.text = message.take(400)
             diag.visibility = View.VISIBLE
+            diag.postDelayed({ diag.visibility = View.GONE }, 12_000)
+            diag.setOnClickListener { diag.visibility = View.GONE }
         }
     }
 
@@ -263,6 +268,19 @@ class MainActivity : android.app.Activity() {
          * هر خطای جاوااسکریپت را روی صفحه نشان می‌دهد (نوار قرمز پایین).
          * فقط برای عیب‌یابی است؛ در حالت عادی چیزی دیده نمی‌شود.
          */
+        /** پیام‌هایی که خطای واقعی نیستند (بازیابی خودکار React / هیدریشن). */
+        private val BENIGN = listOf(
+            "Minified React error #418",
+            "Minified React error #419",
+            "Minified React error #421",
+            "Minified React error #422",
+            "Minified React error #423",
+            "Minified React error #425",
+            "Hydration failed",
+            "ResizeObserver loop",
+            "Script error.",
+        )
+
         private const val HOOK = "(function(){if(window.__pianoDiag)return;window.__pianoDiag=1;" +
             "window.addEventListener('error',function(e){try{AppDiag.report('JS: '+e.message+' @ '+(e.filename||'').split('/').pop()+':'+(e.lineno||''));}catch(_){}});" +
             "window.addEventListener('unhandledrejection',function(e){try{var r=e.reason;AppDiag.report('Promise: '+String(r&&(r.stack||r.message||r)).slice(0,300));}catch(_){}});" +
