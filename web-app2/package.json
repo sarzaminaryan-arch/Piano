@@ -30,5 +30,10 @@
     "postcss": "8.5.23",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3"
-  }
+  },
+  "browserslist": [
+    "chrome >= 74",
+    "android >= 7",
+    "safari >= 13"
+  ]
 }

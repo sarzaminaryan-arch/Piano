@@ -12,8 +12,8 @@ android {
         // اندروید ۷ (API 24) و بالاتر — همهٔ گوشی‌ها
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.0 (Design B)"
+        versionCode = 4
+        versionName = "1.0.1 (Design B)"
     }
 
 

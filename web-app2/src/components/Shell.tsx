@@ -1,6 +1,6 @@
 "use client";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import Link from "@/components/A";
+import { usePathname } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
 import { useApp } from "./AppProvider";
 
@@ -20,23 +20,20 @@ const MOBILE = ["/", "/ear", "/reading", "/piano", "/progress"];
 export function Shell({ children }: { children: ReactNode }) {
   const { ready, onboarded, t } = useApp();
   const path = usePathname();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
 
+  // خوش‌آمدگویی اولیه بدون روتینگ کلاینتی: یک بارگذاری کامل صفحه.
   useEffect(() => {
-    if (ready && !onboarded && path !== "/welcome") router.replace("/welcome");
-  }, [ready, onboarded, path, router]);
+    if (ready && !onboarded && path !== "/welcome") window.location.replace("/welcome");
+  }, [ready, onboarded, path]);
   useEffect(() => {
     const id = setTimeout(() => setOpen(false), 0);
     return () => clearTimeout(id);
   }, [path]);
 
-  if (!ready || (!onboarded && path !== "/welcome")) {
-    return (
-      <div className="grid min-h-screen place-items-center text-gold">
-        <div className="text-5xl">🎹</div>
-      </div>
-    );
+  if (path !== "/welcome" && ready && !onboarded) {
+    // تا وقتی خوش‌آمدگویی باز شود، صفحهٔ جاری (نه یک صفحهٔ خالی) نمایش داده می‌شود.
+    return <>{children}</>;
   }
   if (path === "/welcome") return <>{children}</>;
 

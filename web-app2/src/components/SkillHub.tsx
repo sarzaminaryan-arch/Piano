@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/A";
 import { useApp } from "./AppProvider";
 import { useProgress } from "@/lib/useProgress";
 import { loadSkillStates, stateOf } from "@/lib/api";

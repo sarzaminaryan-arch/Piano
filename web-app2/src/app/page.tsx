@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/A";
 import { useApp } from "@/components/AppProvider";
 import { coachAdvice } from "@/lib/coach";
 import { useProgress } from "@/lib/useProgress";

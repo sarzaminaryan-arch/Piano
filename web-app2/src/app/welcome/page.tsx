@@ -1,12 +1,10 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { Lang } from "@/lib/music";
 
 export default function Welcome() {
   const { t, lang, completeOnboarding, settings, profile } = useApp();
-  const router = useRouter();
   const [name, setName] = useState(profile.name);
   const [level, setLevel] = useState<"beginner" | "intermediate" | "advanced">(profile.level);
   const [l, setL] = useState<Lang>(lang);
@@ -51,7 +49,7 @@ export default function Welcome() {
           className="btn btn-gold w-full text-lg"
           onClick={() => {
             completeOnboarding({ language: l }, { name: name.trim(), level });
-            router.push("/");
+            window.location.replace("/");
           }}
         >
           {t("welcome.go")} ›

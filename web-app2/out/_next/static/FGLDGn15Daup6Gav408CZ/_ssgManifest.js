@@ -1,1 +1,0 @@
-self.__SSG_MANIFEST=new Set(["\u002Fcourses\u002F[id]","\u002Fear\u002F[skill]","\u002Fexams\u002F[kind]","\u002Freading\u002F[mode]"]);self.__SSG_MANIFEST_CB&&self.__SSG_MANIFEST_CB()
