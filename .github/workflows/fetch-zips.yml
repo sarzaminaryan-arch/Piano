@@ -1,0 +1,45 @@
+name: Fetch source zips (temporary)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download zips from Drive
+        run: |
+          mkdir -p incoming
+          fetch() {
+            echo "downloading $1 -> $2"
+            curl -sSL -o "incoming/$2" "https://drive.google.com/uc?export=download&id=$1"
+            file "incoming/$2" || true
+            ls -la "incoming/$2"
+          }
+          fetch 1_B_Wa9paMy93Yif7_5SVDBfdl2mWFijb piano-145B-parmis.zip
+          fetch 1pxB6fr8YLLpTbiVVS72GDtUrrCTNDxvz piano-training-app-design-2.zip
+          for f in incoming/*.zip; do
+            d="incoming/$(basename "$f" .zip)"
+            mkdir -p "$d"
+            unzip -q -o "$f" -d "$d" || echo "unzip failed: $f"
+            find "$d" -maxdepth 2 -type d | head -50
+          done
+          find incoming -maxdepth 3 -type f | head -80
+
+      - name: Commit downloaded sources
+        run: |
+          git config user.name "piano-ci"
+          git config user.email "piano-ci@users.noreply.github.com"
+          git add -f incoming
+          git commit -m "CI: دریافت فایل‌های زیپ دوم از درایو [skip ci]"
+          git push
+
+      - name: Show tree summary
+        run: |
+          find incoming -maxdepth 3 | head -100
