@@ -82,10 +82,23 @@ class DeviceTimestampTest {
     }
 
     @Test
-    fun `long max is rejected`() {
+    fun `long max is rejected for a realistic now`() {
         assertFalse(DeviceTimestamp.isTrusted(Long.MAX_VALUE, fiveDaysNs))
-        // جمع now + MAX_FUTURE نباید سرریز کند و «معتبر» بدهد.
-        assertFalse(DeviceTimestamp.isTrusted(Long.MAX_VALUE, Long.MAX_VALUE - 1))
+    }
+
+    @Test
+    fun `computation does not overflow near long max`() {
+        // این‌جا نمی‌شود «رد شد» را انتظار داشت: با now نزدیک Long.MAX، مقدار
+        // Long.MAX واقعاً فقط ۱ns جلوتر است و باید معتبر باشد. چیزی که تست می‌کنیم
+        // این است که هیچ‌جا سرریز نشود و نتیجه از نظر ریاضی درست بماند.
+        val now = Long.MAX_VALUE - 1
+        assertTrue(DeviceTimestamp.isTrusted(Long.MAX_VALUE, now))
+        // یک میلی‌ثانیه عقب‌تر از این now معتبر است (تفاضل، نه جمع).
+        assertTrue(DeviceTimestamp.isTrusted(now - 1_000_000L, now))
+        // دو ثانیه و یک نانوثانیه عقب‌تر نه.
+        assertFalse(DeviceTimestamp.isTrusted(now - DeviceTimestamp.MAX_AGE_NS - 1, now))
+        // و اختلاف بزرگ در جهت آینده هم رد می‌شود، بدون سرریز در now + MAX_FUTURE.
+        assertFalse(DeviceTimestamp.isTrusted(Long.MAX_VALUE, 0L + 1))
     }
 
     @Test

@@ -70,11 +70,11 @@ app          → همه           ← UI، ناوبری، AppContainer
 
 ## تست‌ها
 
-۱۲۰ تست واحد در چهار ماژول، همه در CI اجرا می‌شوند (`./gradlew test`):
+۱۲۱ تست واحد در چهار ماژول، همه در CI اجرا می‌شوند (`./gradlew test`):
 
 - `MidiOutTest` (۱۸) — بایت‌های فرستادن نت/پدال/برنامه به پیانو
 - `InputEchoGuardTest` (۱۵) — نت ارسالی به‌عنوان ورودی ثبت نشود + شمارندهٔ موارد بلعیده‌شده
-- `DeviceTimestampTest` (۱۱) — سیاست زمان دستگاه: بازهٔ **نسبی به now** (۲s عقب، ۵۰ms جلو)
+- `DeviceTimestampTest` (۱۲) — سیاست زمان دستگاه: بازهٔ **نسبی به now** (۲s عقب، ۵۰ms جلو)
 - `MidiParserTest` (۲۳) — running status، Active Sensing یاماها، SysEx، پیام تقسیم‌شده بین دو بافر،
   offset/count، پدال، شمارندهٔ Real-Time
 - `ConnectionCoordinatorTest` (۱۵) — debounce، flapping، پاسخ کهنه، جابه‌جایی به دستگاه بهتر
