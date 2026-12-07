@@ -77,6 +77,8 @@
     <string name="keyboard_octave">اکتاو %1$s تا %2$s</string>
     <string name="keyboard_octave_up">اکتاو بالاتر</string>
     <string name="keyboard_octave_down">اکتاو پایین‌تر</string>
+    <string name="keyboard_sustain_off">پدال نگه‌دارنده: خاموش</string>
+    <string name="keyboard_sustain_on">پدال نگه‌دارنده: روشن</string>
 
     <!-- عیب‌یابی -->
     <string name="diag_report_copy">کپی گزارش</string>
@@ -144,4 +146,12 @@
     <string name="notes_english">انگلیسی (C D E)</string>
     <string name="settings_preview">پیش‌نمایش: %1$s</string>
     <string name="settings_about_title">دربارهٔ برنامه</string>
+
+    <!-- صدای داخلی -->
+    <string name="settings_sound_title">صدای داخلی پیانو</string>
+    <string name="settings_synth_volume">بلندی صدای داخلی: %1$s٪</string>
+    <string name="settings_synth_alongside">پخش صدای داخلی هم‌زمان با پیانو</string>
+    <string name="settings_synth_alongside_hint">وقتی روشن باشد، نتی که روی پیانو می‌زنید هم از بلندگوی گوشی شنیده می‌شود. پیش‌فرض خاموش است تا صدای دوبل نداشته باشید.</string>
+    <string name="settings_synth_note">صدای داخلی برای وقتی است که پیانو وصل نیست، یا برای نت‌هایی که خودِ اپ می‌نوازد (نمایش شنیدنی، تمرین راهنما).</string>
+    <string name="settings_audio_error">%1$s</string>
 </resources>

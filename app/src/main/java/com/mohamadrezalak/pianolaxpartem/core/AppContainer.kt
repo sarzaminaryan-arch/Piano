@@ -3,10 +3,12 @@ package com.mohamadrezalak.pianolaxpartem.core
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.mohamadrezalak.pianolaxpartem.core.audio.AudioBridge
 import com.mohamadrezalak.pianolaxpartem.core.health.HealthRunner
 import com.mohamadrezalak.pianolaxpartem.core.navigation.FeatureRegistry
 import com.mohamadrezalak.pianolaxpartem.core.piano.PianoConnectionManager
 import com.mohamadrezalak.pianolaxpartem.core.settings.SettingsRepository
+import com.mohamadrezalak.pianoaudio.player.AudioEngine
 import com.mohamadrezalak.pianolog.DiagnosticsLog
 import com.mohamadrezalak.pianomusic.NoteInputHub
 
@@ -21,6 +23,17 @@ class AppContainer(application: Application) {
     val settings = SettingsRepository(appContext)
     val noteInput = NoteInputHub()
     val pianoConnection = PianoConnectionManager(appContext, noteInput, diagnosticsLog)
+
+    /**
+     * synth داخلی اپ. عمداً همیشه ساخته می‌شود ولی `AudioTrack` فقط با اولین نت
+     * لازم راه می‌افتد (ساخت بی‌دلیل، فوکوس صدا و باتری می‌گیرد).
+     */
+    val audioEngine = AudioEngine(appContext, diagnosticsLog, initialVolume = 0.8f)
+
+    /** مسیر‌دهی صدا: پیانو یا synth، بدون صدای دوبل. */
+    val audioBridge by lazy {
+        AudioBridge(noteInput, pianoConnection, audioEngine, settings, diagnosticsLog)
+    }
 
     val healthRunner: HealthRunner by lazy {
         HealthRunner(appContext, diagnosticsLog) {

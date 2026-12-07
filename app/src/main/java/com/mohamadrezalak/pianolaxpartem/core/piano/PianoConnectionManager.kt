@@ -24,6 +24,7 @@ import com.mohamadrezalak.pianomidi.PianoDeviceSelector
 import com.mohamadrezalak.pianomusic.ConnectionState
 import com.mohamadrezalak.pianomusic.ConnectionStatus
 import com.mohamadrezalak.pianomusic.NoteInputHub
+import com.mohamadrezalak.pianomusic.NoteOutput
 import com.mohamadrezalak.pianomusic.NoteSource
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +48,7 @@ class PianoConnectionManager(
     context: Context,
     private val hub: NoteInputHub,
     private val log: DiagnosticsLog,
-) {
+) : NoteOutput {
     private val midiManager: MidiManager? =
         if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_MIDI)) {
             context.getSystemService(Context.MIDI_SERVICE) as? MidiManager
@@ -451,6 +452,35 @@ class PianoConnectionManager(
         send(MidiOut.noteOff(note))
     }
 
+    // ------------------------------------------------------------------ NoteOutput
+
+    /**
+     * پیاده‌سازی [NoteOutput] روی پیانوی واقعی.
+     *
+     * این‌ها همان `playNoteOn`/`playNoteOff`/`sendAllNotesOff` هستند؛ نام مشترک فقط
+     * اجازه می‌دهد [com.mohamadrezalak.pianomusic.OutputRouter] بدون دانستن مقصد،
+     * همین متدها را صدا بزند.
+     */
+    override fun noteOn(note: Int, velocity: Int) {
+        if (!MidiOut.isPlayableNote(note)) return
+        playNoteOn(note, velocity)
+    }
+
+    override fun noteOff(note: Int) {
+        if (!MidiOut.isPlayableNote(note)) return
+        playNoteOff(note)
+    }
+
+    override fun sustain(on: Boolean) {
+        // پدال در محافظ پژواک ثبت نمی‌شود: پژواک پدال به نت مربوط نیست و شمارهٔ نت
+        // معتبر نمی‌گیرد؛ ثبتش با نشانگر مصنوعی فقط ابهام می‌سازد.
+        send(MidiOut.sustain(on))
+    }
+
+    override fun allNotesOff() {
+        sendAllNotesOff()
+    }
+
     fun setProgram(program: Int) {
         send(MidiOut.programChange(program))
     }
@@ -583,5 +613,6 @@ class PianoConnectionManager(
 
         /** هر چند پژواکِ بلعیده‌شده یک خط لاگ بنویسیم (اولین بار همیشه نوشته می‌شود). */
         const val ECHO_LOG_EVERY = 50L
+
     }
 }

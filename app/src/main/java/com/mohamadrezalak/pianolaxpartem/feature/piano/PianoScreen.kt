@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mohamadrezalak.pianolaxpartem.R
 import com.mohamadrezalak.pianolaxpartem.core.LocalAppContainer
+import com.mohamadrezalak.pianolaxpartem.core.audio.AudioBridge
 import com.mohamadrezalak.pianolaxpartem.core.ui.SectionScaffold
 import com.mohamadrezalak.pianolaxpartem.core.ui.piano.labelRes
 import com.mohamadrezalak.pianolaxpartem.core.ui.theme.LocalIsDarkTheme
@@ -64,9 +65,13 @@ fun PianoScreen(onBack: () -> Unit) {
 
     var startOctave by rememberSaveable { mutableStateOf(DEFAULT_START_OCTAVE) }
 
-    // اگر صفحه بسته شد و انگشتی روی کلید بود، نت رها شود.
+    // اگر صفحه بسته شد و انگشتی روی کلید بود، نت رها شود و صدا معلق نماند.
     DisposableEffect(Unit) {
-        onDispose { hub.releaseAll(NoteSource.SCREEN) }
+        onDispose {
+            hub.releaseAll(NoteSource.SCREEN)
+            hub.setSustain(false)
+            hub.allNotesOff()
+        }
     }
 
     SectionScaffold(title = stringResource(R.string.section_piano_title), onBack = onBack) {
@@ -131,6 +136,12 @@ fun PianoScreen(onBack: () -> Unit) {
                     noteNameStyle = settings.noteNameStyle,
                     onNoteOn = { note -> hub.noteOn(NoteSource.SCREEN, note, SCREEN_KEY_VELOCITY) },
                     onNoteOff = { note -> hub.noteOff(NoteSource.SCREEN, note) },
+                )
+
+                // پدال نگه‌دارنده برای کیبورد صفحه؛ بدون آن نمی‌شود سوستین را تست کرد.
+                SustainPad(
+                    sustainOn = input.sustainOn,
+                    onToggle = { hub.setSustain(!input.sustainOn) },
                 )
             }
         }
@@ -233,6 +244,26 @@ private fun ConnectionCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * پدال نگه‌دارندهٔ کیبورد صفحه.
+ *
+ * همان مسیر پدال پیانوی واقعی را می‌رود ([com.mohamadrezalak.pianomusic.ControlEvent.Sustain])،
+ * پس روی synth هم کار می‌کند. برای تست دستی بدون سخت‌افزار لازم است.
+ */
+@Composable
+private fun SustainPad(sustainOn: Boolean, onToggle: () -> Unit) {
+    FilledTonalButton(
+        onClick = onToggle,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            stringResource(
+                if (sustainOn) R.string.keyboard_sustain_on else R.string.keyboard_sustain_off,
+            ),
+        )
     }
 }
 

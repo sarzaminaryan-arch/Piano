@@ -115,12 +115,13 @@ class InputEchoGuardTest {
         val last = requireNotNull(guard.lastSwallowed())
         assertEquals(64, last.note)
         assertFalse(last.isOn)
-        assertEquals(20L, last.ageMs)
+        // فاصله از «ارسال note-off» (۱٬۰۰۰) تا «بلعیدن» (۱٬۰۴۰) = ۴۰ms.
+        assertEquals(40L, last.ageMs)
         assertEquals(2L, last.total)
         val text = requireNotNull(guard.describe())
         assertTrue(text.contains("note-off"))
         assertTrue(text.contains("64"))
-        assertTrue(text.contains("20ms"))
+        assertTrue(text.contains("40ms"))
     }
 
     @Test
@@ -193,20 +194,57 @@ class InputEchoGuardTest {
     @Test
     fun `user playing the same note 100ms after our send`() {
         // سناریوی مستندشده: ما نت ۶۰ را برای هایلایت شنیدنی فرستادیم، کاربر ۱۰۰ms بعد
-        // خودش همان نت را می‌زند و رها می‌کند.
+        // خودش همان نت را می‌زند و ۵۰ms بعد رهایش می‌کند.
+        //
+        // تضمینِ مهم (همان که خواسته شد): هیچ‌وقت «نیمه‌بلعیده» نمی‌شود. یا هر دو بلعیده
+        // می‌شوند (مصرف‌کننده اصلاً نت را نمی‌بیند) یا هیچ‌کدام (نت می‌آید و می‌رود).
+        // حالت سوم — note-on بیاید و note-off بلعیده شود — یعنی نت ماندگار، و این‌جا
+        // قابل وقوع نیست.
+        assertNoStuckNote(
+            ourNoteOn = 1_000,
+            ourNoteOff = 1_001,
+            userNoteOn = 1_100,
+            userNoteOff = 1_150,
+        )
+    }
+
+    @Test
+    fun `user release just inside and outside the window never leaves a stuck note`() {
+        // همین سناریو در چهار فاصلهٔ مختلف رها کردن.
+        for (delta in listOf(50L, 149L, 150L, 151L, 400L)) {
+            assertNoStuckNote(
+                ourNoteOn = 1_000,
+                ourNoteOff = 1_001,
+                userNoteOn = 1_100,
+                userNoteOff = 1_100 + delta,
+            )
+        }
+    }
+
+    /**
+     * نت را در وضعیتی که مصرف‌کننده می‌بیند شبیه‌سازی می‌کند و مطمئن می‌شود
+     * هیچ نتی در پایان معلق نمی‌ماند (نه «ماندگار»، نه «هرگز زده‌نشده ولی فعال»).
+     */
+    private fun assertNoStuckNote(
+        ourNoteOn: Long,
+        ourNoteOff: Long,
+        userNoteOn: Long,
+        userNoteOff: Long,
+    ) {
         val guard = InputEchoGuard()
-        guard.remember(60, isOn = true, now = 1_000)
-        guard.remember(60, isOn = false, now = 1_001)
+        guard.remember(60, isOn = true, now = ourNoteOn)
+        guard.remember(60, isOn = false, now = ourNoteOff)
 
-        // ضربهٔ کاربر داخل پنجرهٔ ۱۵۰ms می‌افتد، پس با پژواک اشتباه می‌شود → بلعیده.
-        assertTrue("مصالحهٔ شناخته‌شده", guard.isEcho(60, isOn = true, now = 1_100))
-        // ولی رها کردنش بلعیده نمی‌شود؛ پس مصرف‌کننده نت ماندگار نمی‌بیند.
-        assertFalse("نت ماندگار نمی‌شود", guard.isEcho(60, isOn = false, now = 1_250))
+        val active = HashSet<Int>()
+        // ورودی کاربر
+        if (!guard.isEcho(60, isOn = true, now = userNoteOn)) active.add(60)
+        if (!guard.isEcho(60, isOn = false, now = userNoteOff)) active.remove(60)
 
-        assertEquals(1L, guard.swallowedCount())
-        // جفت بسته شد: note-off بلعیده‌نشده هم رکورد را پاک کرد، پس هیچ نت ماندگاری
-        // در «منتظر note-off» نمی‌ماند.
-        assertEquals(emptySet<Int>(), guard.pendingEchoOffs())
+        assertEquals(
+            "در بازهٔ $userNoteOn..$userNoteOff نت معلق ماند",
+            emptySet<Int>(),
+            active,
+        )
     }
 
     @Test

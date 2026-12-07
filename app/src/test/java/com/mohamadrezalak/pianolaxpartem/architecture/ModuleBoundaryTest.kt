@@ -72,6 +72,8 @@ class ModuleBoundaryTest {
             "com.mohamadrezalak.pianolaxpartem.feature.theory.NoteNaming",
             "com.mohamadrezalak.pianolaxpartem.core.log.",
             "com.mohamadrezalak.pianolaxpartem.core.piano.MidiParser",
+            // منطق synth نباید داخل app دوباره نوشته شود؛ باید از core-audio بیاید.
+            "com.mohamadrezalak.pianolaxpartem.core.audio.Synth(",
         )
         val violations = kotlinFiles(appSource).flatMap { file ->
             val text = file.readText()
@@ -102,6 +104,20 @@ class ModuleBoundaryTest {
             "بخش‌ها (feature) نباید به هم وابسته باشند؛ اشتراک باید در core باشد:\n" +
                 report(violations),
             violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun `audio engine is created in exactly one place`() {
+        // یک نمونهٔ سراسری AudioTrack؛ اگر دو جا ساخته شود، دو ترد صدا و دو فوکوس
+        // صدا داریم و صدا قطع و وصل می‌شود.
+        val constructions = kotlinFiles(appSource)
+            .filter { it.readText().contains("AudioEngine(") }
+            .map { it.relativeTo(appSource).path }
+            .filterNot { it.contains("AudioEngine.kt") }
+        assertTrue(
+            "AudioEngine فقط باید در AppContainer ساخته شود، نه: $constructions",
+            constructions.size == 1 && constructions.first().endsWith("core/AppContainer.kt"),
         )
     }
 

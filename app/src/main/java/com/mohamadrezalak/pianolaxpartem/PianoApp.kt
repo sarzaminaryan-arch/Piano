@@ -27,14 +27,19 @@ class PianoApp : Application() {
         )
         // شروع گوش دادن به وصل و قطع شدن پیانو.
         container.pianoConnection.start()
+        // مسیر‌دهی صدا (پیانو یا synth). AudioTrack با اولین نت لازم راه می‌افتد.
+        container.audioBridge.start()
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 container.pianoConnection.onAppForegrounded()
+                container.audioBridge.onForeground()
             }
 
             override fun onStop(owner: LifecycleOwner) {
                 container.pianoConnection.onAppBackgrounded()
+                // صدا در پس‌زمینه کاملاً آزاد می‌شود؛ در بازگشت از نو ساخته می‌شود.
+                container.audioBridge.onBackground()
             }
         })
     }

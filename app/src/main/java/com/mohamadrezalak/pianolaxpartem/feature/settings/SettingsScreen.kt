@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,6 +79,69 @@ fun SettingsScreen(onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
             )
+        }
+
+        SettingsGroup(title = stringResource(R.string.settings_sound_title)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.settings_synth_volume,
+                        settings.synthVolume.toFaDigits(),
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            Slider(
+                value = settings.synthVolume.toFloat(),
+                onValueChange = { container.settings.setSynthVolume(it.toInt()) },
+                valueRange = 0f..100f,
+                steps = 9,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = settings.playSynthAlongsidePiano,
+                        onValueChange = { container.settings.setPlaySynthAlongsidePiano(it) },
+                        role = Role.Switch,
+                    )
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Switch(
+                    checked = settings.playSynthAlongsidePiano,
+                    onCheckedChange = null,
+                )
+                Text(
+                    text = stringResource(R.string.settings_synth_alongside),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings_synth_alongside_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.settings_synth_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            val audioError = container.audioEngine.lastError
+            if (audioError != null) {
+                Text(
+                    text = stringResource(R.string.settings_audio_error, audioError),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
 
         SettingsGroup(title = stringResource(R.string.settings_about_title)) {
