@@ -5,6 +5,9 @@ on:
     branches:
       - "**"
       - "!ci-test/**"
+    # تگ نسخه هم باید بیلد را راه بیندازد؛ بدون این، job انتشار هیچ‌وقت اجرا نمی‌شد.
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
 
