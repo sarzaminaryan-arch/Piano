@@ -1,0 +1,294 @@
+@import "tailwindcss";
+
+/* ---- Night lacquer (default) ---------------------------------------- */
+:root {
+  --bg: #0a1024;
+  --bg-deep: #060a18;
+  --panel: #111a33;
+  --panel-2: #0d1529;
+  --hair: #263252;
+  --fg: #f4efe4;
+  --muted: #8a93ad;
+  --brass: #d8a93a;
+  --brass-ink: #1a1408;
+  --brass-soft: rgba(216, 169, 58, 0.14);
+  --copper: #c4614f;
+  --copper-soft: rgba(196, 97, 79, 0.16);
+  --ivory: #f4efe4;
+  --key-dark: #0a1024;
+  --shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.9);
+}
+
+/* ---- Workbook paper -------------------------------------------------- */
+[data-theme="paper"] {
+  --bg: #f6f2e9;
+  --bg-deep: #ece5d6;
+  --panel: #fffdf7;
+  --panel-2: #f1ead9;
+  --hair: #d9cfba;
+  --fg: #161d33;
+  --muted: #6b7390;
+  --brass: #8f6512;
+  --brass-ink: #fffaf0;
+  --brass-soft: rgba(143, 101, 18, 0.12);
+  --copper: #a8402d;
+  --copper-soft: rgba(168, 64, 45, 0.12);
+  --ivory: #161d33;
+  --key-dark: #161d33;
+  --shadow: 0 24px 50px -34px rgba(40, 30, 10, 0.55);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bgdeep: var(--bg-deep);
+  --color-panel: var(--panel);
+  --color-panel2: var(--panel-2);
+  --color-hair: var(--hair);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-brass: var(--brass);
+  --color-brassink: var(--brass-ink);
+  --color-brasssoft: var(--brass-soft);
+  --color-copper: var(--copper);
+  --color-coppersoft: var(--copper-soft);
+  --color-ivory: var(--ivory);
+  --font-sans: "Vazirmatn", "Segoe UI", system-ui, sans-serif;
+  --font-serif: "EB Garamond", Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
+}
+
+html {
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 700px at 85% -10%, rgba(216, 169, 58, 0.07), transparent 60%),
+    radial-gradient(900px 600px at -10% 110%, rgba(80, 110, 200, 0.09), transparent 60%),
+    var(--bg);
+  color: var(--fg);
+  font-family: "Vazirmatn", "Segoe UI", system-ui, sans-serif;
+  font-feature-settings: "ss01";
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: var(--brass);
+  color: var(--brass-ink);
+}
+
+/* ---- engraved caption: the plate label under an illustration --------- */
+.caption {
+  font-family: "EB Garamond", Georgia, serif;
+  font-style: italic;
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.eyebrow {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+.metric {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.panel {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, white 8%), var(--panel));
+  border: 1px solid var(--hair);
+  border-radius: 4px;
+  box-shadow: var(--shadow);
+}
+
+.hair {
+  border-color: var(--hair);
+}
+
+/* ---- controls -------------------------------------------------------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1.2rem;
+  border: 1px solid var(--hair);
+  border-radius: 3px;
+  background: var(--panel-2);
+  color: var(--fg);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.btn:hover {
+  border-color: var(--brass);
+  color: var(--brass);
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+.btn-gold {
+  background: var(--brass);
+  border-color: var(--brass);
+  color: var(--brass-ink);
+}
+.btn-gold:hover {
+  background: color-mix(in srgb, var(--brass) 86%, white 14%);
+  color: var(--brass-ink);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  min-height: 3.4rem;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--hair);
+  border-radius: 3px;
+  background: var(--panel-2);
+  color: var(--fg);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+.chip:hover {
+  border-color: var(--brass);
+  box-shadow: 0 0 0 1px var(--brass-soft);
+}
+.chip:active {
+  transform: translateY(1px);
+}
+.chip[data-state="correct"] {
+  background: var(--brass-soft);
+  border-color: var(--brass);
+  color: var(--brass);
+}
+.chip[data-state="wrong"] {
+  background: var(--copper-soft);
+  border-color: var(--copper);
+  color: var(--copper);
+  animation: shake 0.34s ease;
+}
+.chip:disabled {
+  cursor: default;
+}
+
+.field {
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  background: var(--panel-2);
+  border: 1px solid var(--hair);
+  border-radius: 3px;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 0.95rem;
+}
+.field:focus {
+  outline: none;
+  border-color: var(--brass);
+}
+
+/* ---- keyframes ------------------------------------------------------- */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+@keyframes engrave {
+  from { opacity: 0; transform: scale(0.55); }
+  60% { opacity: 1; transform: scale(1.08); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes glow {
+  0% { filter: drop-shadow(0 0 0 rgba(216, 169, 58, 0)); }
+  50% { filter: drop-shadow(0 0 10px rgba(216, 169, 58, 0.75)); }
+  100% { filter: drop-shadow(0 0 0 rgba(216, 169, 58, 0)); }
+}
+@keyframes pulseSoft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.anim-engrave { animation: engrave 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
+.anim-rise { animation: rise 0.35s ease both; }
+.anim-glow { animation: glow 1.1s ease 1; }
+.anim-pulse { animation: pulseSoft 1.4s ease-in-out infinite; }
+
+/* ---- piano keys ------------------------------------------------------ */
+.wkey {
+  position: relative;
+  background: linear-gradient(180deg, #fffdf7 0%, #efe8d8 78%, #ddd4c1 100%);
+  border: 1px solid #b9b0a0;
+  border-radius: 0 0 4px 4px;
+  cursor: pointer;
+  transition: transform 0.07s ease, background 0.12s ease, box-shadow 0.12s ease;
+  box-shadow: inset 0 -6px 10px -8px rgba(0, 0, 0, 0.5);
+}
+[data-theme="paper"] .wkey {
+  background: linear-gradient(180deg, #fffdf7 0%, #f6f0e2 78%, #e6ddca 100%);
+}
+.wkey:hover {
+  background: linear-gradient(180deg, #fff8e6 0%, #f6ecd2 100%);
+}
+.wkey[data-active="true"] {
+  background: linear-gradient(180deg, var(--brass) 0%, color-mix(in srgb, var(--brass) 70%, black 30%) 100%);
+  transform: translateY(2px);
+  box-shadow: 0 0 18px -2px var(--brass);
+}
+.bkey {
+  position: absolute;
+  top: 0;
+  background: linear-gradient(180deg, #2a2f3f 0%, #0b0e18 70%, #000 100%);
+  border: 1px solid #000;
+  border-radius: 0 0 3px 3px;
+  cursor: pointer;
+  z-index: 2;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.55);
+  transition: transform 0.07s ease, background 0.12s ease;
+}
+.bkey:hover {
+  background: linear-gradient(180deg, #3b4358 0%, #131726 100%);
+}
+.bkey[data-active="true"] {
+  background: linear-gradient(180deg, var(--brass) 0%, #8a6412 100%);
+  transform: translateY(2px);
+  box-shadow: 0 0 16px -2px var(--brass);
+}
+
+/* ---- scrollbar ------------------------------------------------------- */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--bg-deep); }
+::-webkit-scrollbar-thumb { background: var(--hair); border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: var(--brass); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

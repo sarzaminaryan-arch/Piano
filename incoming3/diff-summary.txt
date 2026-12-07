@@ -1,0 +1,49 @@
+Files incoming3/a/package.json and incoming3/b/package.json differ
+Only in incoming3/a: public
+Files incoming3/a/src/app/api/attempts/route.ts and incoming3/b/src/app/api/attempts/route.ts differ
+Only in incoming3/a/src/app/api: lessons
+Files incoming3/a/src/app/api/profile/route.ts and incoming3/b/src/app/api/profile/route.ts differ
+Only in incoming3/a/src/app/api: progress
+Only in incoming3/a/src/app/api: sessions
+Only in incoming3/a/src/app: courses
+Only in incoming3/a/src/app: ear
+Only in incoming3/a/src/app: exams
+Files incoming3/a/src/app/globals.css and incoming3/b/src/app/globals.css differ
+Files incoming3/a/src/app/layout.tsx and incoming3/b/src/app/layout.tsx differ
+Files incoming3/a/src/app/page.tsx and incoming3/b/src/app/page.tsx differ
+Only in incoming3/a/src/app: piano
+Only in incoming3/a/src/app: profile
+Only in incoming3/a/src/app: progress
+Only in incoming3/a/src/app: reading
+Only in incoming3/a/src/app: settings
+Only in incoming3/a/src/app: welcome
+Only in incoming3/a/src/components: AppProvider.tsx
+Only in incoming3/a/src/components: CourseDetail.tsx
+Only in incoming3/a/src/components: ExamQuiz.tsx
+Only in incoming3/a/src/components: InputPanel.tsx
+Files incoming3/a/src/components/Keyboard.tsx and incoming3/b/src/components/Keyboard.tsx differ
+Only in incoming3/a/src/components: Quiz.tsx
+Only in incoming3/a/src/components: RhythmView.tsx
+Only in incoming3/a/src/components: Shell.tsx
+Only in incoming3/a/src/components: SkillHub.tsx
+Only in incoming3/a/src/components: SkillQuiz.tsx
+Files incoming3/a/src/components/Staff.tsx and incoming3/b/src/components/Staff.tsx differ
+Only in incoming3/b/src/components: ui.tsx
+Files incoming3/a/src/db/schema.ts and incoming3/b/src/db/schema.ts differ
+Only in incoming3/a/src/lib: adaptive.ts
+Only in incoming3/a/src/lib: api.ts
+Files incoming3/a/src/lib/audio.ts and incoming3/b/src/lib/audio.ts differ
+Only in incoming3/a/src/lib: coach.ts
+Only in incoming3/a/src/lib: content.ts
+Only in incoming3/b/src/lib: engine.ts
+Only in incoming3/a/src/lib: glyphs.ts
+Files incoming3/a/src/lib/i18n.ts and incoming3/b/src/lib/i18n.ts differ
+Files incoming3/a/src/lib/input.ts and incoming3/b/src/lib/input.ts differ
+Files incoming3/a/src/lib/music.ts and incoming3/b/src/lib/music.ts differ
+Only in incoming3/a/src/lib: pitch.ts
+Only in incoming3/a/src/lib: questions.ts
+Only in incoming3/a/src/lib: server.ts
+Only in incoming3/b/src/lib: store.tsx
+Only in incoming3/a/src/lib: useProgress.ts
+Only in incoming3/b/src/lib: useTrainer.ts
+Only in incoming3/b/src: sections
