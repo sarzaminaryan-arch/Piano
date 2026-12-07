@@ -70,7 +70,19 @@ class MainActivity : android.app.Activity() {
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest,
-                ): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
+                ): WebResourceResponse? {
+                    val url = request.url
+                    // جابه‌جایی بین صفحه‌ها در Next.js از فایل‌های RSC (`...?_rsc=...`) استفاده می‌کند؛
+                    // آن درخواست‌ها را به فایل `index.txt` همان پوشه هدایت می‌کنیم تا ناوبری نرم بماند.
+                    val query = url.query ?: ""
+                    var path = url.path ?: "/"
+                    if (query.contains("_rsc") && !path.substringAfterLast('/').contains('.')) {
+                        if (!path.endsWith("/")) path += "/"
+                        val rewritten = url.buildUpon().path(path + "index.txt").query(null).build()
+                        return loader.shouldInterceptRequest(rewritten)
+                    }
+                    return loader.shouldInterceptRequest(url)
+                }
 
                 override fun shouldOverrideUrlLoading(
                     view: WebView,
@@ -182,7 +194,8 @@ class MainActivity : android.app.Activity() {
             "html", "htm" -> "text/html"
             "js", "mjs" -> "text/javascript"
             "css" -> "text/css"
-            "json", "txt", "map" -> "application/json"
+            "json", "map" -> "application/json"
+            "txt" -> "text/x-component"
             "svg" -> "image/svg+xml"
             "png" -> "image/png"
             "jpg", "jpeg" -> "image/jpeg"
