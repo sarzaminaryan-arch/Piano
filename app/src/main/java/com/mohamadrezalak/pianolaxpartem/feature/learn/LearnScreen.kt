@@ -94,7 +94,7 @@ fun LearnScreen(onBack: () -> Unit, onOpenLesson: (Int) -> Unit) {
 }
 
 @Composable
-private fun SummaryChip(label: String, value: String) {
+private fun androidx.compose.foundation.layout.RowScope.SummaryChip(label: String, value: String) {
     Surface(
         modifier = Modifier.weight(1f),
         shape = RoundedCornerShape(14.dp),

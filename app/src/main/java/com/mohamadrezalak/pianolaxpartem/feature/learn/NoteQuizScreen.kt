@@ -166,7 +166,7 @@ private fun feedbackText(feedback: Feedback, style: NoteNameStyle): String {
 }
 
 @Composable
-private fun StatChip(label: String, value: Int, isPercent: Boolean = false) {
+private fun androidx.compose.foundation.layout.RowScope.StatChip(label: String, value: Int, isPercent: Boolean = false) {
     Surface(
         modifier = Modifier.weight(1f),
         shape = RoundedCornerShape(14.dp),
