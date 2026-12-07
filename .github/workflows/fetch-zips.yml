@@ -2,6 +2,9 @@ name: Fetch source zips (temporary)
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - fetch-trigger.txt
 
 permissions:
   contents: write
