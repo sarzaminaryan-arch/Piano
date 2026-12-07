@@ -163,16 +163,24 @@ class OutputRouterTest {
     }
 
     @Test
-    fun `piano notes are played on the synth when the input port is broken`() {
+    fun `piano notes stay silent on synth when the input port is broken`() {
+        // پیانو وصل است (پس خودش صدا می‌دهد) ولی نمی‌توانیم به آن فرمان بدهیم.
+        // مقصد roter برای نت‌های خودِ اپ synth است، ولی نت منبع پیانو نباید روی synth
+        // پخش شود — وگرنه صدای دوبل شنیده می‌شود.
         val piano = RecordingOutput("piano")
         val synth = RecordingOutput("synth")
         val router = OutputRouter(piano, synth)
-        // وصل است ولی نمی‌توانیم به آن فرمان بدهیم.
         router.setPianoState(connected = true, inputHealthy = false)
 
+        assertEquals("مقصد برای نت‌های اپ", OutputTarget.SYNTH, router.currentTarget())
+        assertFalse("نت پیانو نباید روی synth پخش شود", router.shouldPlayFor(NoteSource.PIANO))
         router.noteOn(64, 100, NoteSource.PIANO)
         assertEquals("پیانو دستور نگرفته", emptyList<String>(), piano.calls)
-        assertEquals("synth باید صدا بدهد", listOf("synth on 64 v100"), synth.calls)
+        assertEquals("synth هم نباید دوبل بزند", emptyList<String>(), synth.calls)
+
+        // ولی نت کیبورد صفحه از synth شنیده می‌شود.
+        router.noteOn(62, 100, NoteSource.SCREEN)
+        assertEquals(listOf("synth on 62 v100"), synth.calls)
     }
 
     @Test
@@ -201,10 +209,12 @@ class OutputRouterTest {
         router.setSynthDuplicatesPiano(true)
 
         router.noteOn(60, 100, NoteSource.PIANO)
+        assertTrue(router.isMirroredOnSynth(60))
         router.setSynthDuplicatesPiano(false)
-        assertFalse(router.isMirroredOnSynth(60))
+
         router.noteOff(60, NoteSource.PIANO)
-        assertEquals(listOf("synth on 60 v100", "synth off 60"), synth.calls)
+        assertEquals("نت باید رها شود", listOf("synth on 60 v100", "synth off 60"), synth.calls)
+        assertFalse("و دیگر معلق نماند", router.isMirroredOnSynth(60))
     }
 
     @Test
@@ -227,15 +237,34 @@ class OutputRouterTest {
     }
 
     @Test
-    fun `note off is always forwarded so notes never stick`() {
+    fun `note on and off both reach the synth when the piano is gone`() {
         val synth = RecordingOutput("synth")
         val router = OutputRouter(null, synth)
         router.setPianoState(connected = false, inputHealthy = false)
 
-        // note-on بلعیده شده، ولی note-off باید برود.
+        // پیانو نیست → synth نت را می‌زند؛ رها کردن هم باید برود وگرنه نت ماندگار می‌شود.
         router.noteOn(60, 100, NoteSource.PIANO)
         router.noteOff(60, NoteSource.PIANO)
-        assertEquals(listOf("synth off 60"), synth.calls)
+        assertEquals(listOf("synth on 60 v100", "synth off 60"), synth.calls)
+    }
+
+    @Test
+    fun `note started on synth is released on synth even after the route moved`() {
+        // سناریو: کیبورد صفحه روی synth صدا می‌دهد، بعد در همان لحظه پیانو وصل می‌شود
+        // (مسیر به پیانو می‌رود) و بعد انگشت از کلید برداشته می‌شود. رها کردن باید
+        // به synth برسد، وگرنه نت تا ابد صدا می‌دهد.
+        val piano = RecordingOutput("piano")
+        val synth = RecordingOutput("synth")
+        val router = OutputRouter(piano, synth)
+        router.setPianoState(connected = false, inputHealthy = false)
+
+        router.noteOn(60, 100, NoteSource.SCREEN)
+        router.setPianoState(connected = true, inputHealthy = true)
+        router.noteOn(64, 100, NoteSource.SCREEN) // نت دوم، روی پیانو
+        router.noteOff(60, NoteSource.SCREEN) // رها کردن نت اول
+
+        assertTrue("نت روی synth باید رها شود", synth.calls.contains("synth off 60"))
+        assertEquals("و نت دوم روی پیانو رها شود", setOf(64), piano.active)
     }
 
     @Test
