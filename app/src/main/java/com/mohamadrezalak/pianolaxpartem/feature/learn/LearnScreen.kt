@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mohamadrezalak.pianolaxpartem.R
 import com.mohamadrezalak.pianolaxpartem.core.LocalAppContainer
+import com.mohamadrezalak.pianolaxpartem.core.practice.ProgressStore
+import com.mohamadrezalak.pianolaxpartem.core.practice.Streak
 import com.mohamadrezalak.pianolaxpartem.core.ui.SectionScaffold
 import com.mohamadrezalak.pianolaxpartem.core.util.toFaDigits
 

@@ -62,14 +62,5 @@ fun PlaceholderScreen(section: AppSection, onBack: () -> Unit) {
                 textAlign = TextAlign.Center,
             )
         }
-
-        val detailRes = section.plannedDetailRes
-        if (detailRes != null) {
-            Text(
-                text = stringResource(detailRes),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
     }
 }
