@@ -146,6 +146,8 @@
     <string name="notes_english">انگلیسی (C D E)</string>
     <string name="settings_preview">پیش‌نمایش: %1$s</string>
     <string name="settings_about_title">دربارهٔ برنامه</string>
+    <string name="settings_next_title">در نسخهٔ بعد</string>
+    <string name="settings_next_body">درس‌های تازه، تربیت گوش (تشخیص فاصله و آکورد)، آزمون زمان‌دار و گزارش پیشرفت کامل‌تر. حدود ۶۶٪ از کل نقشهٔ ساخت آماده است.</string>
 
     <!-- صدای داخلی -->
     <string name="settings_sound_title">صدای داخلی پیانو</string>
