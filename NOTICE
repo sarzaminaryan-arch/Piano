@@ -1,0 +1,20 @@
+piano-145B-parmis
+Copyright 2026 mohamadrezalak
+
+This product includes software developed by third parties. The following
+attribution notices are provided in accordance with their licenses.
+
+1) AndroidX / Jetpack Compose / Material Components for Android
+   Copyright (C) The Android Open Source Project
+   Licensed under the Apache License, Version 2.0
+
+2) Kotlin standard library, kotlinx.coroutines
+   Copyright 2010-2024 JetBrains s.r.o. and Kotlin Programming Language contributors
+   Licensed under the Apache License, Version 2.0
+
+3) Vazirmatn font family (Vazir)
+   Copyright 2015 The Vazirmatn Project Authors (https://github.com/rastikerdar/vazirmatn)
+   Licensed under the SIL Open Font License, Version 1.1
+   Full text: licenses/Vazirmatn-OFL.txt
+
+The full text of the Apache License 2.0 is in the LICENSE file.
