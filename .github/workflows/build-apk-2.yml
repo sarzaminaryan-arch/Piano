@@ -137,3 +137,5 @@ jobs:
           git add -f artifacts2
           git commit -m "CI: فایل APK اپ دوم (Piano Academy) [skip ci]"
           git push
+
+# مقایسهٔ زیپ‌ها با پیام کامیت شامل [diff-zips]
