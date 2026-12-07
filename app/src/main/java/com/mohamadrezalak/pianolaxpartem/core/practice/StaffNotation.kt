@@ -36,7 +36,8 @@ object StaffNotation {
         val pitchClass = ((midiNote % 12) + 12) % 12
         val octave = Math.floorDiv(midiNote, 12) - 1
         // درجهٔ دیاتونیک داخل اکتاو (کلید سل: ۰=دو، ۱=ر، ۲=می، ۳=فا، ۴=سل، ۵=لا، ۶=سی)
-        val degree = DEGREE_IN_OCTAVE[pitchClass] ?: return stepOfFallback(midiNote)
+        // آرایه همیشه برای ۱۲ پیچ‌کلاس مقدار دارد، پس شاخهٔ جایگزین لازم نیست.
+        val degree = DEGREE_IN_OCTAVE[pitchClass]
         // گام = (اکتاو - ۴) × ۷ + درجه - (درجهٔ خط اول = می)
         return (octave - 4) * 7 + degree - FIRST_LINE_DEGREE
     }
@@ -65,11 +66,6 @@ object StaffNotation {
     }
 
     fun isBlack(midiNote: Int): Boolean = ((midiNote % 12) + 12) % 12 in BLACK_PITCH_CLASSES
-
-    private fun stepOfFallback(midiNote: Int): Int {
-        // برای نت سیاه: همان جای سفید پایین‌تر، یک نیم‌پرده بالاتر نمایش داده می‌شود.
-        return stepOf(midiNote - 1)
-    }
 
     /** درجهٔ دیاتونیک هر پیچ‌کلاس از «دو» (برای نت‌های سیاه: درجهٔ سفید پایین‌تر). */
     private val DEGREE_IN_OCTAVE = intArrayOf(

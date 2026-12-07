@@ -12,13 +12,14 @@ import com.mohamadrezalak.pianolaxpartem.core.health.HealthCheck
 import com.mohamadrezalak.pianolaxpartem.core.navigation.AppSection
 import com.mohamadrezalak.pianolaxpartem.core.navigation.FeatureModule
 import com.mohamadrezalak.pianolaxpartem.core.navigation.LocalSectionNavigator
-import com.mohamadrezalak.pianolaxpartem.feature.learn.LessonContent
+import com.mohamadrezalak.pianolaxpartem.core.practice.CourseSteps
 
 /**
  * بخش «آهنگ‌ها»: فهرست سه قطعهٔ دست راست، صفحهٔ نواختن و گزارش پایان.
  *
- * برای رفتن به درس پیشنهادی، فقط شناسهٔ درس را بیرون می‌دهیم؛ خودِ صفحهٔ درس
- * مال بخش «یادگیری» است و اینجا بازسازی نمی‌شود (بخش‌ها به هم وابسته نمی‌شوند).
+ * برای رفتن به درس پیشنهادی از ناوبری مشترک (`SectionNavigator`) استفاده می‌شود،
+ * نه از ایمپورت بخش «یادگیری»: بخش‌ها نباید به هم وابسته شوند و تست مرز همین را
+ * می‌سنجد.
  */
 object SongsModule : FeatureModule {
     override val section: AppSection = AppSection.SONGS
@@ -35,8 +36,11 @@ object SongsModule : FeatureModule {
             song != null -> SongPlayerScreen(
                 song = song,
                 settings = settings,
-                lessonTitleOf = { id -> LessonContent.lesson(id)?.title ?: "" },
-                onOpenLesson = { id -> navigator.openLesson(id) },
+                lessonTitleOf = CourseSteps::titleOf,
+                onOpenLesson = { id ->
+                    openSongId = null
+                    navigator.openLesson(id)
+                },
                 onBack = { openSongId = null },
             )
 

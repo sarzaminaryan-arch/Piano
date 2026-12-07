@@ -1,5 +1,6 @@
 package com.mohamadrezalak.pianolaxpartem.core.practice
 
+import com.mohamadrezalak.pianolaxpartem.core.util.toFaDigits
 import com.mohamadrezalak.pianomusic.NoteNameStyle
 import com.mohamadrezalak.pianomusic.NoteNaming
 
@@ -22,22 +23,27 @@ object PracticeAdvice {
      */
     fun advise(report: PracticeReport, style: NoteNameStyle = NoteNameStyle.PERSIAN): Advice {
         val worst = report.topWrongNotes.firstOrNull()
+        val accuracyFa = report.accuracy.toFaDigits()
 
         // قاعدهٔ ۱: یک نت مشخص بارها اشتباه شده → همان نت را جدا تمرین کن.
         if (worst != null && worst.count >= REPEATED_MISTAKE_MIN) {
             val name = NoteNaming.letterName(worst.note, style)
             return Advice(
-                text = "$worst.count بار نت «$name» را اشتباه زدی؛ همان نت را جدا تمرین کن.",
+                text = "${worst.count.toFaDigits()} بار نت «$name» را اشتباه زدی؛ " +
+                    "همان نت را جدا تمرین کن.",
                 evidenceCount = worst.count,
                 lessonId = lessonForNote(worst.note),
             )
         }
 
         // قاعدهٔ ۲: چند نت اشتباه ولی پخش‌شده → قطعه را آهسته‌تر و تکه‌تکه بزن.
+        // «چند» یعنی حداقل دو نت، هر کدام دست‌کم یک بار — با شمارش کل خطاها
+        // سنجیده می‌شود، نه با تعداد نت‌های فهرست (که ممکن است یک نت تکراری باشد).
         if (report.topWrongNotes.size >= 2) {
-            val total = report.topWrongNotes.sumOf { it.count }
+            val total = report.wrongHits
             return Advice(
-                text = "$total خطا روی ${report.topWrongNotes.size} نت مختلف بود؛ " +
+                text = "${total.toFaDigits()} خطا روی " +
+                    "${report.topWrongNotes.size.toFaDigits()} نت مختلف بود؛ " +
                     "قطعه را به تکه‌های سه‌نتی بشکن.",
                 evidenceCount = total,
                 lessonId = 5,
@@ -47,7 +53,7 @@ object PracticeAdvice {
         // قاعدهٔ ۳: نت‌ها درست بودند ولی کاربر معطل کرد → مرور نام نت‌ها.
         if (report.hesitationCount >= HESITATION_MIN) {
             return Advice(
-                text = "${report.hesitationCount} بار بیش از ۳ ثانیه معطل کردی؛ " +
+                text = "${report.hesitationCount.toFaDigits()} بار بیش از ۳ ثانیه معطل کردی؛ " +
                     "برای پیدا کردن سریع‌تر نت، درس نام نت‌ها را مرور کن.",
                 evidenceCount = report.hesitationCount,
                 lessonId = 2,
@@ -57,7 +63,7 @@ object PracticeAdvice {
         // قاعدهٔ ۴: دقت پایین بدون الگوی خاص → درس‌های پایه.
         if (report.accuracy < ACADEMIC_LOW) {
             return Advice(
-                text = "دقت $report.accuracy٪ بود؛ درس آشنایی با کیبورد را یک بار دیگر ببین.",
+                text = "دقت $accuracyFa٪ بود؛ درس آشنایی با کیبورد را یک بار دیگر ببین.",
                 evidenceCount = report.wrongHits,
                 lessonId = 1,
             )
@@ -74,7 +80,7 @@ object PracticeAdvice {
 
         // پیش‌فرض: تمرین همین درس.
         return Advice(
-            text = "دقت $report.accuracy٪ بود. همین تمرین را یک بار دیگر بزن.",
+            text = "دقت $accuracyFa٪ بود. همین تمرین را یک بار دیگر بزن.",
             evidenceCount = report.wrongHits,
             lessonId = 1,
         )

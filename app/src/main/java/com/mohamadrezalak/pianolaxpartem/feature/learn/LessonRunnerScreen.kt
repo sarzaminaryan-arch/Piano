@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mohamadrezalak.pianolaxpartem.R
 import com.mohamadrezalak.pianolaxpartem.core.LocalAppContainer
+import com.mohamadrezalak.pianolaxpartem.core.practice.CourseSteps
 import com.mohamadrezalak.pianolaxpartem.core.practice.PracticeReport
 import com.mohamadrezalak.pianolaxpartem.core.practice.ProgressStore
 import com.mohamadrezalak.pianolaxpartem.core.practice.Streak
@@ -125,7 +126,7 @@ fun LessonRunnerScreen(
                         noteStyle = settings.noteNameStyle,
                         saveMessage = null,
                         title = stringResource(R.string.report_title),
-                        lessonTitleOf = { id -> LessonContent.lesson(id)?.title ?: "" },
+                        lessonTitleOf = CourseSteps::titleOf,
                         onOpenLesson = {},
                         onRetry = {
                             cardIndex = 0

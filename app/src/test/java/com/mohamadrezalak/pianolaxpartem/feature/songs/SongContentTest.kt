@@ -81,7 +81,9 @@ class SongContentTest {
         song.notes.forEach { engine.onNote(if (it == 60) 62 else 60, 100) }
         assertTrue(!engine.isFinished)
         assertEquals(0, engine.correctHits)
-        assertEquals(3, engine.report().topWrongNotes.size.coerceAtMost(3))
+        // سه نت مختلف خطا دارند (۶۰ و ۶۲)، پس فهرست کوتاه است ولی خالی نیست.
+        assertTrue(engine.report().topWrongNotes.isNotEmpty())
+        assertEquals(2, engine.report().wrongNoteKinds)
     }
 
     @Test

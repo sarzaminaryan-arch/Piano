@@ -57,7 +57,8 @@ object LearnModule : FeatureModule {
                 lesson = lesson,
                 settings = settings,
                 onBack = { openLessonId = null },
-                onFinished = { openLessonId = null },
+                // صفحهٔ اصلی از قبل می‌داند درس تمام شده است؛ اینجا کاری لازم نیست.
+                onFinished = {},
             )
         }
     }

@@ -138,6 +138,7 @@ class PracticeEngine(
         stars = stars(),
         topWrongNotes = topWrongNotes(limit = 3),
         hesitationCount = errorsByLabel[ErrorLabel.HESITATION] ?: 0,
+        wrongNoteKinds = wrongByNote.size,
     )
 
     /** سه نت پرخطا، از بیشترین خطا به کمترین (و با شمارهٔ نت به‌عنوان ترتیب دوم). */
@@ -178,11 +179,15 @@ data class NoteError(val note: Int, val count: Int)
 data class PracticeReport(
     val totalNotes: Int,
     val correctHits: Int,
+    /** تعداد کل ضربه‌های اشتباه. */
     val wrongHits: Int,
     /** درصد ۰..۱۰۰. */
     val accuracy: Int,
     /** ۰..۳ */
     val stars: Int,
+    /** حداکثر سه نت پرخطا. */
     val topWrongNotes: List<NoteError>,
     val hesitationCount: Int,
+    /** تعداد نت‌های **مختلفی** که خطا داشته‌اند (نه تعداد خطاها). */
+    val wrongNoteKinds: Int = topWrongNotes.size,
 )

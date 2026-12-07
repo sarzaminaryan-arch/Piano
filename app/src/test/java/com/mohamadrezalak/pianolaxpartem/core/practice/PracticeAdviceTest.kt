@@ -20,6 +20,7 @@ class PracticeAdviceTest {
         wrongHits: Int = 0,
         top: List<NoteError> = emptyList(),
         hesitation: Int = 0,
+        kinds: Int = top.size,
     ) = PracticeReport(
         totalNotes = 10,
         correctHits = 10 - wrongHits,
@@ -28,6 +29,7 @@ class PracticeAdviceTest {
         stars = PracticeEngine.starsFor(accuracy),
         topWrongNotes = top,
         hesitationCount = hesitation,
+        wrongNoteKinds = kinds,
     )
 
     @Test
@@ -50,16 +52,21 @@ class PracticeAdviceTest {
     @Test
     fun `single mistake on one note is not enough for the targeted rule`() {
         val advice = PracticeAdvice.advise(
-            report(accuracy = 90, wrongHits = 1, top = listOf(NoteError(64, 1))),
+            report(accuracy = 90, wrongHits = 1, top = listOf(NoteError(64, 1)), kinds = 1),
         )
         // قاعدهٔ ۱ رد می‌شود؛ هیچ قاعدهٔ دیگری با یک خطا برقرار نیست → پیش‌فرض.
-        assertTrue(advice.text.contains("۹۰") || advice.text.contains("90"))
+        assertTrue("متن باید دقت فارسی داشته باشد: ${advice.text}", advice.text.contains("۹۰"))
     }
 
     @Test
     fun `several wrong notes suggest breaking the piece`() {
         val advice = PracticeAdvice.advise(
-            report(accuracy = 70, wrongHits = 3, top = listOf(NoteError(60, 2), NoteError(62, 1))),
+            report(
+                accuracy = 70,
+                wrongHits = 3,
+                top = listOf(NoteError(60, 2), NoteError(62, 1)),
+                kinds = 2,
+            ),
         )
         assertEquals(3, advice.evidenceCount)
         assertEquals(5, advice.lessonId)
@@ -92,7 +99,7 @@ class PracticeAdviceTest {
     @Test
     fun `notes in higher octave point to staff lesson`() {
         val advice = PracticeAdvice.advise(
-            report(accuracy = 80, wrongHits = 2, top = listOf(NoteError(72, 2))),
+            report(accuracy = 80, wrongHits = 2, top = listOf(NoteError(72, 2)), kinds = 1),
         )
         assertEquals(3, advice.lessonId)
     }
@@ -100,7 +107,7 @@ class PracticeAdviceTest {
     @Test
     fun `notes below middle c point to keyboard lesson`() {
         val advice = PracticeAdvice.advise(
-            report(accuracy = 80, wrongHits = 2, top = listOf(NoteError(55, 2))),
+            report(accuracy = 80, wrongHits = 2, top = listOf(NoteError(55, 2)), kinds = 1),
         )
         assertEquals(1, advice.lessonId)
     }
@@ -108,7 +115,7 @@ class PracticeAdviceTest {
     @Test
     fun `english style changes the note name in the sentence`() {
         val advice = PracticeAdvice.advise(
-            report(accuracy = 80, wrongHits = 2, top = listOf(NoteError(65, 2))),
+            report(accuracy = 80, wrongHits = 2, top = listOf(NoteError(65, 2)), kinds = 1),
             NoteNameStyle.ENGLISH,
         )
         assertTrue(advice.text.contains("F"))
@@ -119,7 +126,7 @@ class PracticeAdviceTest {
         val cases = listOf(
             report(accuracy = 0),
             report(accuracy = 100),
-            report(accuracy = 50, wrongHits = 5, top = listOf(NoteError(61, 5))),
+            report(accuracy = 50, wrongHits = 5, top = listOf(NoteError(61, 5)), kinds = 1),
             report(accuracy = 99, hesitation = 1),
         )
         cases.forEach { assertTrue(PracticeAdvice.advise(it).text.isNotBlank()) }

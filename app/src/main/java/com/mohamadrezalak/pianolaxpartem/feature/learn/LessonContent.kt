@@ -1,5 +1,7 @@
 package com.mohamadrezalak.pianolaxpartem.feature.learn
 
+import com.mohamadrezalak.pianolaxpartem.core.practice.CourseSteps
+
 /**
  * محتوای درس‌ها — ساده، در کد Kotlin، بدون JSON و بدون اعتبارسنج.
  *
@@ -73,7 +75,7 @@ object LessonContent {
         // ------------------------------------------------------------------ ۱
         Lesson(
             id = 1,
-            title = "آشنایی با کیبورد",
+            title = CourseSteps.titleOf(1),
             goal = "بدانی کلیدهای سفید و سیاه کجایند و چطور صدا بدهی.",
             cards = listOf(
                 LessonCard(
@@ -114,7 +116,7 @@ object LessonContent {
         // ------------------------------------------------------------------ ۲
         Lesson(
             id = 2,
-            title = "نام نت‌ها",
+            title = CourseSteps.titleOf(2),
             goal = "نت روی کیبورد را با نامش بشناسی و برعکس.",
             cards = listOf(
                 LessonCard(
@@ -135,7 +137,7 @@ object LessonContent {
                 ),
             ),
             practice = GuidedPractice(
-                notes = listOf(60, 64, 67, 72, 67, 64, 60),
+                notes = listOf(60, 64, 67, 71, 67, 64, 60),
                 hint = "به نام نت زیر کیبورد نگاه کن و همان کلید را بزن.",
             ),
             quiz = listOf(
@@ -149,7 +151,7 @@ object LessonContent {
         // ------------------------------------------------------------------ ۳
         Lesson(
             id = 3,
-            title = "حامل و کلید سل",
+            title = CourseSteps.titleOf(3),
             goal = "بدانی نت روی خطوط حامل کدام کلید کیبورد است.",
             cards = listOf(
                 LessonCard(
@@ -172,7 +174,7 @@ object LessonContent {
                 ),
             ),
             practice = GuidedPractice(
-                notes = listOf(67, 69, 71, 72, 71, 69, 67),
+                notes = listOf(65, 67, 69, 71, 69, 67, 65),
                 hint = "این نت‌ها همان‌هایی هستند که روی حامل می‌بینی.",
             ),
             quiz = listOf(
@@ -186,7 +188,7 @@ object LessonContent {
         // ------------------------------------------------------------------ ۴
         Lesson(
             id = 4,
-            title = "ارزش نت‌ها",
+            title = CourseSteps.titleOf(4),
             goal = "بدانی هر شکل نت چند ضرب طول می‌کشد.",
             cards = listOf(
                 LessonCard(
@@ -222,7 +224,7 @@ object LessonContent {
         // ------------------------------------------------------------------ ۵
         Lesson(
             id = 5,
-            title = "یک قطعهٔ ساده",
+            title = CourseSteps.titleOf(5),
             goal = "یک قطعهٔ کوتاه را از اول تا آخر بزنی.",
             cards = listOf(
                 LessonCard(

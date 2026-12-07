@@ -1,5 +1,6 @@
 package com.mohamadrezalak.pianolaxpartem.feature.learn
 
+import com.mohamadrezalak.pianolaxpartem.core.practice.CourseSteps
 import com.mohamadrezalak.pianomusic.NoteNaming
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -77,6 +78,16 @@ class LessonContentTest {
             "درس اول باید صریح بگوید حالت دست تشخیص داده نمی‌شود",
             allText.contains("تشخیص نمی‌دهد"),
         )
+    }
+
+    @Test
+    fun `lesson titles come from the shared course steps`() {
+        // عنوان در دو جا تکرار نمی‌شود: LessonContent آن را از CourseSteps می‌گیرد.
+        LessonContent.lessons.forEach { lesson ->
+            assertEquals(CourseSteps.titleOf(lesson.id), lesson.title)
+            assertTrue(lesson.title.isNotBlank())
+        }
+        assertEquals(LessonContent.lessons.size, CourseSteps.titles.size)
     }
 
     @Test

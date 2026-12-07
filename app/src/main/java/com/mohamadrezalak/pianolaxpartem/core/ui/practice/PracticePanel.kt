@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mohamadrezalak.pianolaxpartem.R
 import com.mohamadrezalak.pianolaxpartem.core.practice.Advice
+import com.mohamadrezalak.pianolaxpartem.core.practice.ErrorLabel
 import com.mohamadrezalak.pianolaxpartem.core.practice.KeyVisual
 import com.mohamadrezalak.pianolaxpartem.core.practice.NoteError
 import com.mohamadrezalak.pianolaxpartem.core.practice.PracticeAdvice
@@ -137,7 +138,7 @@ fun PracticePanel(
             R.string.practice_live_stats,
             engine.accuracy().toFaDigits(),
             engine.wrongHits.toFaDigits(),
-            (engine.labelCounts().values.sum()).toFaDigits(),
+            (engine.labelCounts()[ErrorLabel.HESITATION] ?: 0).toFaDigits(),
         ),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
