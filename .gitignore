@@ -21,3 +21,8 @@ dist2/
 artifacts2/
 incoming/
 incoming3/
+web-app3/node_modules/
+web-app3/.next/
+web-app3/out/
+android-app3/app/build/
+android-app3/app/src/main/assets/www/

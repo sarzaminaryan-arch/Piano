@@ -1,0 +1,3663 @@
+diff -ru incoming3/a/package.json incoming3/b/package.json
+--- incoming3/a/package.json	2026-12-07 03:32:00.000000000 +0000
++++ incoming3/b/package.json	2026-12-07 05:05:12.000000000 +0000
+@@ -9,8 +9,6 @@
+     "typecheck": "tsc --noEmit"
+   },
+   "dependencies": {
+-    "@fontsource/noto-music": "^5.3.2",
+-    "@fontsource/vazirmatn": "^5.3.1",
+     "dotenv": "17.3.1",
+     "drizzle-orm": "0.45.2",
+     "next": "16.4.6",
+Only in incoming3/a: public
+diff -ru incoming3/a/src/app/api/attempts/route.ts incoming3/b/src/app/api/attempts/route.ts
+--- incoming3/a/src/app/api/attempts/route.ts	2026-12-07 03:32:00.000000000 +0000
++++ incoming3/b/src/app/api/attempts/route.ts	2026-12-07 05:05:12.000000000 +0000
+@@ -1,65 +1,69 @@
+-import { and, eq } from "drizzle-orm";
++import { and, asc, eq } from "drizzle-orm";
+ import { db } from "@/db";
+-import { attempts, skillProgress } from "@/db/schema";
+-import { applyAttempt } from "@/lib/adaptive";
+-import { handle, requireUser } from "@/lib/server";
++import { attempts } from "@/db/schema";
+ 
+ export const dynamic = "force-dynamic";
+ 
+-interface In {
+-  skill: string;
+-  itemKey: string;
+-  expected: string;
+-  answer: string;
+-  isCorrect: boolean;
+-  responseMs: number;
+-  difficulty: number;
+-  mode: string;
+-  source: string;
+-  at?: number;
++export async function GET(req: Request) {
++  const { searchParams } = new URL(req.url);
++  const userId = Number(searchParams.get("userId"));
++  if (!userId) return Response.json({ rows: [] });
++  const rows = await db
++    .select()
++    .from(attempts)
++    .where(eq(attempts.userId, userId))
++    .orderBy(asc(attempts.createdAt))
++    .limit(3000);
++  return Response.json({
++    rows: rows.map((r) => ({
++      serverId: r.id,
++      skill: r.skill,
++      expected: r.expected,
++      given: r.given,
++      correct: r.correct,
++      responseMs: r.responseMs,
++      difficulty: r.difficulty,
++      at: r.createdAt.toISOString(),
++      demo: r.demo,
++      clientId: `srv-${r.id}`,
++    })),
++  });
+ }
+ 
+-export const POST = handle(async (req) => {
+-  const userId = await requireUser(req);
+-  const body = (await req.json()) as In | { attempts: In[] };
+-  const list = "attempts" in body ? body.attempts : [body];
+-  const out: Record<string, { level: number; change: number }> = {};
+-  for (const a of list.slice(0, 100)) {
+-    if (!a.skill || typeof a.isCorrect !== "boolean") continue;
+-    await db.insert(attempts).values({
+-      userId,
+-      skill: String(a.skill).slice(0, 24),
+-      itemKey: String(a.itemKey || "").slice(0, 64),
+-      expected: String(a.expected || "").slice(0, 200),
+-      answer: String(a.answer || "").slice(0, 200),
+-      isCorrect: a.isCorrect,
+-      responseMs: Math.max(0, Math.min(600000, Math.round(a.responseMs || 0))),
+-      difficulty: Math.max(1, Math.min(5, Math.round(a.difficulty || 1))),
+-      mode: String(a.mode || "practice").slice(0, 16),
+-      source: String(a.source || "screen").slice(0, 12),
+-      createdAt: a.at ? new Date(a.at) : new Date(),
+-    });
+-    if (a.mode === "level") continue; // placement exam does not move levels
+-    const [row] = await db
+-      .select()
+-      .from(skillProgress)
+-      .where(and(eq(skillProgress.userId, userId), eq(skillProgress.skill, a.skill)));
+-    const cur = row ?? { level: 1, windowTotal: 0, windowCorrect: 0 };
+-    const { state, change } = applyAttempt({ level: cur.level, total: cur.windowTotal, correct: cur.windowCorrect }, a.isCorrect);
+-    if (row)
+-      await db
+-        .update(skillProgress)
+-        .set({ level: state.level, windowTotal: state.total, windowCorrect: state.correct, updatedAt: new Date() })
+-        .where(eq(skillProgress.id, row.id));
+-    else
+-      await db.insert(skillProgress).values({
+-        userId,
+-        skill: a.skill,
+-        level: state.level,
+-        windowTotal: state.total,
+-        windowCorrect: state.correct,
+-      });
+-    out[a.skill] = { level: state.level, change };
+-  }
+-  return Response.json({ ok: true, skills: out });
+-});
++export async function POST(req: Request) {
++  const body = (await req.json().catch(() => ({}))) as {
++    userId?: number;
++    skill?: string;
++    expected?: string;
++    given?: string;
++    correct?: boolean;
++    responseMs?: number;
++    difficulty?: number;
++    demo?: boolean;
++    at?: string;
++  };
++  if (!body.userId) return Response.json({ error: "userId required" }, { status: 400 });
++  const rows = await db
++    .insert(attempts)
++    .values({
++      userId: body.userId,
++      skill: (body.skill ?? "note").slice(0, 24),
++      expected: String(body.expected ?? "").slice(0, 120),
++      given: String(body.given ?? "").slice(0, 120),
++      correct: !!body.correct,
++      responseMs: Math.max(0, Math.min(600000, Math.round(body.responseMs ?? 0))),
++      difficulty: Math.max(1, Math.min(3, Math.round(body.difficulty ?? 1))),
++      demo: !!body.demo,
++      createdAt: body.at ? new Date(body.at) : undefined,
++    })
++    .returning();
++  return Response.json({ row: rows[0] });
++}
++
++export async function DELETE(req: Request) {
++  const { searchParams } = new URL(req.url);
++  const userId = Number(searchParams.get("userId"));
++  if (!userId) return Response.json({ ok: false }, { status: 400 });
++  await db.delete(attempts).where(and(eq(attempts.userId, userId)));
++  return Response.json({ ok: true });
++}
+Only in incoming3/a/src/app/api: lessons
+diff -ru incoming3/a/src/app/api/profile/route.ts incoming3/b/src/app/api/profile/route.ts
+--- incoming3/a/src/app/api/profile/route.ts	2026-12-07 03:32:00.000000000 +0000
++++ incoming3/b/src/app/api/profile/route.ts	2026-12-07 05:05:12.000000000 +0000
+@@ -1,48 +1,42 @@
+ import { eq } from "drizzle-orm";
+ import { db } from "@/db";
+-import { achievements, attempts, lessonProgress, sessions, settings, skillProgress, users } from "@/db/schema";
+-import { handle, requireUser } from "@/lib/server";
++import { users } from "@/db/schema";
+ 
+ export const dynamic = "force-dynamic";
+ 
+-export const GET = handle(async (req) => {
+-  const id = await requireUser(req);
+-  const [user] = await db.select().from(users).where(eq(users.id, id));
+-  const [s] = await db.select().from(settings).where(eq(settings.userId, id));
+-  return Response.json({ user, settings: s });
+-});
++export async function GET(req: Request) {
++  const { searchParams } = new URL(req.url);
++  const id = Number(searchParams.get("id"));
++  if (!id) return Response.json({ error: "id required" }, { status: 400 });
++  const rows = await db.select().from(users).where(eq(users.id, id));
++  if (!rows[0]) return Response.json({ error: "not found" }, { status: 404 });
++  return Response.json({ profile: rows[0] });
++}
+ 
+-export const PUT = handle(async (req) => {
+-  const id = await requireUser(req);
+-  const b = (await req.json()) as {
+-    name?: string;
+-    level?: string;
+-    settings?: Partial<{ language: string; noteNaming: string; theme: string; volume: number; inputMode: string; dailyGoal: number }>;
+-  };
+-  const u: Partial<typeof users.$inferInsert> = {};
+-  if (typeof b.name === "string") u.name = b.name.slice(0, 60);
+-  if (b.level && ["beginner", "intermediate", "advanced"].includes(b.level)) u.level = b.level;
+-  if (Object.keys(u).length) await db.update(users).set(u).where(eq(users.id, id));
+-  const s = b.settings;
+-  if (s) {
+-    const p: Partial<typeof settings.$inferInsert> = {};
+-    if (s.language === "fa" || s.language === "en") p.language = s.language;
+-    if (s.noteNaming === "solfege" || s.noteNaming === "letters") p.noteNaming = s.noteNaming;
+-    if (s.theme === "dark" || s.theme === "light") p.theme = s.theme;
+-    if (typeof s.volume === "number") p.volume = Math.max(0, Math.min(1, s.volume));
+-    if (s.inputMode && ["screen", "midi", "mic"].includes(s.inputMode)) p.inputMode = s.inputMode;
+-    if (typeof s.dailyGoal === "number") p.dailyGoal = Math.max(5, Math.min(200, Math.round(s.dailyGoal)));
+-    if (Object.keys(p).length) await db.update(settings).set(p).where(eq(settings.userId, id));
+-  }
+-  return Response.json({ ok: true });
+-});
++export async function POST(req: Request) {
++  const body = (await req.json().catch(() => ({}))) as Record<string, string>;
++  const rows = await db
++    .insert(users)
++    .values({
++      name: body.name?.slice(0, 60) || "هنرجو",
++      lang: body.lang === "en" ? "en" : "fa",
++      noteSystem: body.noteSystem === "en" ? "en" : "fa",
++      theme: body.theme === "paper" ? "paper" : "navy",
++    })
++    .returning();
++  return Response.json({ profile: rows[0] });
++}
+ 
+-export const DELETE = handle(async (req) => {
+-  const id = await requireUser(req);
+-  await db.delete(attempts).where(eq(attempts.userId, id));
+-  await db.delete(sessions).where(eq(sessions.userId, id));
+-  await db.delete(skillProgress).where(eq(skillProgress.userId, id));
+-  await db.delete(achievements).where(eq(achievements.userId, id));
+-  await db.delete(lessonProgress).where(eq(lessonProgress.userId, id));
+-  return Response.json({ ok: true });
+-});
++export async function PATCH(req: Request) {
++  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
++  const id = Number(body.id);
++  if (!id) return Response.json({ error: "id required" }, { status: 400 });
++  const patch: Partial<typeof users.$inferInsert> = {};
++  if (typeof body.name === "string") patch.name = body.name.slice(0, 60);
++  if (typeof body.lang === "string") patch.lang = body.lang === "en" ? "en" : "fa";
++  if (typeof body.noteSystem === "string") patch.noteSystem = body.noteSystem === "en" ? "en" : "fa";
++  if (typeof body.theme === "string") patch.theme = body.theme === "paper" ? "paper" : "navy";
++  if (Object.keys(patch).length === 0) return Response.json({ profile: null });
++  const rows = await db.update(users).set(patch).where(eq(users.id, id)).returning();
++  return Response.json({ profile: rows[0] ?? null });
++}
+Only in incoming3/a/src/app/api: progress
+Only in incoming3/a/src/app/api: sessions
+Only in incoming3/a/src/app: courses
+Only in incoming3/a/src/app: ear
+Only in incoming3/a/src/app: exams
+diff -ru incoming3/a/src/app/globals.css incoming3/b/src/app/globals.css
+--- incoming3/a/src/app/globals.css	2026-12-07 03:32:00.000000000 +0000
++++ incoming3/b/src/app/globals.css	2026-12-07 05:05:12.000000000 +0000
+@@ -1,137 +1,294 @@
+ @import "tailwindcss";
+ 
++/* ---- Night lacquer (default) ---------------------------------------- */
++:root {
++  --bg: #0a1024;
++  --bg-deep: #060a18;
++  --panel: #111a33;
++  --panel-2: #0d1529;
++  --hair: #263252;
++  --fg: #f4efe4;
++  --muted: #8a93ad;
++  --brass: #d8a93a;
++  --brass-ink: #1a1408;
++  --brass-soft: rgba(216, 169, 58, 0.14);
++  --copper: #c4614f;
++  --copper-soft: rgba(196, 97, 79, 0.16);
++  --ivory: #f4efe4;
++  --key-dark: #0a1024;
++  --shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.9);
++}
++
++/* ---- Workbook paper -------------------------------------------------- */
++[data-theme="paper"] {
++  --bg: #f6f2e9;
++  --bg-deep: #ece5d6;
++  --panel: #fffdf7;
++  --panel-2: #f1ead9;
++  --hair: #d9cfba;
++  --fg: #161d33;
++  --muted: #6b7390;
++  --brass: #8f6512;
++  --brass-ink: #fffaf0;
++  --brass-soft: rgba(143, 101, 18, 0.12);
++  --copper: #a8402d;
++  --copper-soft: rgba(168, 64, 45, 0.12);
++  --ivory: #161d33;
++  --key-dark: #161d33;
++  --shadow: 0 24px 50px -34px rgba(40, 30, 10, 0.55);
++}
++
+ @theme inline {
+   --color-bg: var(--bg);
+-  --color-surface: var(--surface);
+-  --color-surface2: var(--surface2);
+-  --color-line: var(--line);
++  --color-bgdeep: var(--bg-deep);
++  --color-panel: var(--panel);
++  --color-panel2: var(--panel-2);
++  --color-hair: var(--hair);
+   --color-fg: var(--fg);
+   --color-muted: var(--muted);
+-  --color-gold: var(--gold);
+-  --color-goldink: var(--goldink);
+-  --color-good: var(--good);
+-  --color-bad: var(--bad);
+-  --font-sans: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+-}
+-
+-:root,
+-:root[data-theme="dark"] {
+-  --bg: #0b1530;
+-  --surface: #12214a;
+-  --surface2: #1a2d60;
+-  --line: #2a3f78;
+-  --fg: #eef2ff;
+-  --muted: #9fb0d8;
+-  --gold: #e8b84a;
+-  --goldink: #1b1400;
+-  --good: #3ecf8e;
+-  --bad: #ff6b81;
+-  color-scheme: dark;
+-}
+-:root[data-theme="light"] {
+-  --bg: #f6f3ea;
+-  --surface: #ffffff;
+-  --surface2: #f0ebdc;
+-  --line: #ddd5bd;
+-  --fg: #14213d;
+-  --muted: #5d6a89;
+-  --gold: #b8860b;
+-  --goldink: #ffffff;
+-  --good: #14915f;
+-  --bad: #d63a55;
+-  color-scheme: light;
++  --color-brass: var(--brass);
++  --color-brassink: var(--brass-ink);
++  --color-brasssoft: var(--brass-soft);
++  --color-copper: var(--copper);
++  --color-coppersoft: var(--copper-soft);
++  --color-ivory: var(--ivory);
++  --font-sans: "Vazirmatn", "Segoe UI", system-ui, sans-serif;
++  --font-serif: "EB Garamond", Georgia, "Times New Roman", serif;
++  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
+ }
+ 
+-html,
+-body {
++html {
+   background: var(--bg);
++  -webkit-text-size-adjust: 100%;
++}
++
++body {
++  margin: 0;
++  background:
++    radial-gradient(1200px 700px at 85% -10%, rgba(216, 169, 58, 0.07), transparent 60%),
++    radial-gradient(900px 600px at -10% 110%, rgba(80, 110, 200, 0.09), transparent 60%),
++    var(--bg);
+   color: var(--fg);
+-  font-family: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+-  -webkit-tap-highlight-color: transparent;
++  font-family: "Vazirmatn", "Segoe UI", system-ui, sans-serif;
++  font-feature-settings: "ss01";
++  -webkit-font-smoothing: antialiased;
++  overflow-x: hidden;
+ }
+-button {
+-  cursor: pointer;
++
++::selection {
++  background: var(--brass);
++  color: var(--brass-ink);
+ }
+-button:disabled {
+-  cursor: not-allowed;
++
++/* ---- engraved caption: the plate label under an illustration --------- */
++.caption {
++  font-family: "EB Garamond", Georgia, serif;
++  font-style: italic;
++  font-size: 0.95rem;
++  letter-spacing: 0.06em;
++  color: var(--muted);
+ }
++
++.eyebrow {
++  font-family: "IBM Plex Mono", ui-monospace, monospace;
++  font-size: 0.68rem;
++  letter-spacing: 0.28em;
++  text-transform: uppercase;
++  color: var(--brass);
++}
++
++.metric {
++  font-family: "IBM Plex Mono", ui-monospace, monospace;
++  font-variant-numeric: tabular-nums;
++  letter-spacing: -0.02em;
++}
++
++.panel {
++  background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, white 8%), var(--panel));
++  border: 1px solid var(--hair);
++  border-radius: 4px;
++  box-shadow: var(--shadow);
++}
++
++.hair {
++  border-color: var(--hair);
++}
++
++/* ---- controls -------------------------------------------------------- */
+ .btn {
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   gap: 0.5rem;
+-  border-radius: 0.9rem;
+-  padding: 0.75rem 1.25rem;
+-  font-weight: 700;
+-  transition: transform 0.08s, opacity 0.15s, background 0.15s;
+-  user-select: none;
++  padding: 0.7rem 1.2rem;
++  border: 1px solid var(--hair);
++  border-radius: 3px;
++  background: var(--panel-2);
++  color: var(--fg);
++  font-size: 0.92rem;
++  font-weight: 600;
++  cursor: pointer;
++  transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+ }
+-.btn:active:not(:disabled) {
+-  transform: scale(0.97);
++.btn:hover {
++  border-color: var(--brass);
++  color: var(--brass);
++}
++.btn:active {
++  transform: translateY(1px);
++}
++.btn:focus-visible {
++  outline: 2px solid var(--brass);
++  outline-offset: 2px;
+ }
+ .btn-gold {
+-  background: var(--gold);
+-  color: var(--goldink);
+-}
+-.btn-ghost {
+-  background: var(--surface2);
+-  color: var(--fg);
+-  border: 1px solid var(--line);
++  background: var(--brass);
++  border-color: var(--brass);
++  color: var(--brass-ink);
++}
++.btn-gold:hover {
++  background: color-mix(in srgb, var(--brass) 86%, white 14%);
++  color: var(--brass-ink);
+ }
+ .btn:disabled {
+   opacity: 0.45;
++  cursor: not-allowed;
+ }
+-.card {
+-  background: var(--surface);
+-  border: 1px solid var(--line);
+-  border-radius: 1.25rem;
+-  padding: 1.1rem;
+-}
++
+ .chip {
+   display: inline-flex;
++  flex-direction: column;
+   align-items: center;
+-  border-radius: 999px;
+-  padding: 0.15rem 0.7rem;
+-  font-size: 0.75rem;
+-  font-weight: 700;
+-  background: var(--surface2);
+-  border: 1px solid var(--line);
+-  color: var(--muted);
++  justify-content: center;
++  gap: 0.1rem;
++  min-height: 3.4rem;
++  padding: 0.55rem 0.9rem;
++  border: 1px solid var(--hair);
++  border-radius: 3px;
++  background: var(--panel-2);
++  color: var(--fg);
++  font-weight: 600;
++  cursor: pointer;
++  transition: transform 0.12s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+ }
+-input[type="range"] {
+-  accent-color: var(--gold);
++.chip:hover {
++  border-color: var(--brass);
++  box-shadow: 0 0 0 1px var(--brass-soft);
++}
++.chip:active {
++  transform: translateY(1px);
++}
++.chip[data-state="correct"] {
++  background: var(--brass-soft);
++  border-color: var(--brass);
++  color: var(--brass);
++}
++.chip[data-state="wrong"] {
++  background: var(--copper-soft);
++  border-color: var(--copper);
++  color: var(--copper);
++  animation: shake 0.34s ease;
+ }
+-.opt {
+-  border-radius: 1rem;
+-  border: 2px solid var(--line);
+-  background: var(--surface);
+-  padding: 0.9rem 0.75rem;
+-  font-weight: 700;
+-  font-size: 1.05rem;
+-  min-height: 3.6rem;
+-  transition: border-color 0.15s, background 0.15s, transform 0.08s;
+-}
+-.opt:hover:not(:disabled) {
+-  border-color: var(--gold);
+-}
+-.opt:active:not(:disabled) {
+-  transform: scale(0.97);
+-}
+-.opt-good {
+-  border-color: var(--good) !important;
+-  background: color-mix(in srgb, var(--good) 22%, var(--surface));
+-}
+-.opt-bad {
+-  border-color: var(--bad) !important;
+-  background: color-mix(in srgb, var(--bad) 22%, var(--surface));
++.chip:disabled {
++  cursor: default;
+ }
+-.num {
+-  font-variant-numeric: tabular-nums;
++
++.field {
++  width: 100%;
++  padding: 0.65rem 0.85rem;
++  background: var(--panel-2);
++  border: 1px solid var(--hair);
++  border-radius: 3px;
++  color: var(--fg);
++  font-family: inherit;
++  font-size: 0.95rem;
+ }
+-@keyframes pop {
+-  0% { transform: scale(0.96); opacity: 0; }
+-  100% { transform: scale(1); opacity: 1; }
++.field:focus {
++  outline: none;
++  border-color: var(--brass);
+ }
+-.pop {
+-  animation: pop 0.18s ease-out;
++
++/* ---- keyframes ------------------------------------------------------- */
++@keyframes shake {
++  0%, 100% { transform: translateX(0); }
++  25% { transform: translateX(-6px); }
++  75% { transform: translateX(6px); }
++}
++@keyframes engrave {
++  from { opacity: 0; transform: scale(0.55); }
++  60% { opacity: 1; transform: scale(1.08); }
++  to { opacity: 1; transform: scale(1); }
++}
++@keyframes rise {
++  from { opacity: 0; transform: translateY(10px); }
++  to { opacity: 1; transform: translateY(0); }
++}
++@keyframes glow {
++  0% { filter: drop-shadow(0 0 0 rgba(216, 169, 58, 0)); }
++  50% { filter: drop-shadow(0 0 10px rgba(216, 169, 58, 0.75)); }
++  100% { filter: drop-shadow(0 0 0 rgba(216, 169, 58, 0)); }
++}
++@keyframes pulseSoft {
++  0%, 100% { opacity: 1; }
++  50% { opacity: 0.45; }
++}
++
++.anim-engrave { animation: engrave 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
++.anim-rise { animation: rise 0.35s ease both; }
++.anim-glow { animation: glow 1.1s ease 1; }
++.anim-pulse { animation: pulseSoft 1.4s ease-in-out infinite; }
++
++/* ---- piano keys ------------------------------------------------------ */
++.wkey {
++  position: relative;
++  background: linear-gradient(180deg, #fffdf7 0%, #efe8d8 78%, #ddd4c1 100%);
++  border: 1px solid #b9b0a0;
++  border-radius: 0 0 4px 4px;
++  cursor: pointer;
++  transition: transform 0.07s ease, background 0.12s ease, box-shadow 0.12s ease;
++  box-shadow: inset 0 -6px 10px -8px rgba(0, 0, 0, 0.5);
++}
++[data-theme="paper"] .wkey {
++  background: linear-gradient(180deg, #fffdf7 0%, #f6f0e2 78%, #e6ddca 100%);
++}
++.wkey:hover {
++  background: linear-gradient(180deg, #fff8e6 0%, #f6ecd2 100%);
++}
++.wkey[data-active="true"] {
++  background: linear-gradient(180deg, var(--brass) 0%, color-mix(in srgb, var(--brass) 70%, black 30%) 100%);
++  transform: translateY(2px);
++  box-shadow: 0 0 18px -2px var(--brass);
++}
++.bkey {
++  position: absolute;
++  top: 0;
++  background: linear-gradient(180deg, #2a2f3f 0%, #0b0e18 70%, #000 100%);
++  border: 1px solid #000;
++  border-radius: 0 0 3px 3px;
++  cursor: pointer;
++  z-index: 2;
++  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.55);
++  transition: transform 0.07s ease, background 0.12s ease;
++}
++.bkey:hover {
++  background: linear-gradient(180deg, #3b4358 0%, #131726 100%);
++}
++.bkey[data-active="true"] {
++  background: linear-gradient(180deg, var(--brass) 0%, #8a6412 100%);
++  transform: translateY(2px);
++  box-shadow: 0 0 16px -2px var(--brass);
++}
++
++/* ---- scrollbar ------------------------------------------------------- */
++::-webkit-scrollbar { width: 10px; height: 10px; }
++::-webkit-scrollbar-track { background: var(--bg-deep); }
++::-webkit-scrollbar-thumb { background: var(--hair); border-radius: 6px; }
++::-webkit-scrollbar-thumb:hover { background: var(--brass); }
++
++@media (prefers-reduced-motion: reduce) {
++  *, *::before, *::after {
++    animation-duration: 0.001ms !important;
++    animation-iteration-count: 1 !important;
++    transition-duration: 0.001ms !important;
++  }
+ }
+diff -ru incoming3/a/src/app/layout.tsx incoming3/b/src/app/layout.tsx
+--- incoming3/a/src/app/layout.tsx	2026-12-07 03:32:00.000000000 +0000
++++ incoming3/b/src/app/layout.tsx	2026-12-07 05:05:12.000000000 +0000
+@@ -1,34 +1,32 @@
+ import type { Metadata, Viewport } from "next";
+ import type { ReactNode } from "react";
+-import "@fontsource/vazirmatn/arabic-400.css";
+-import "@fontsource/vazirmatn/arabic-500.css";
+-import "@fontsource/vazirmatn/arabic-700.css";
+-import "@fontsource/vazirmatn/latin-400.css";
+-import "@fontsource/vazirmatn/latin-500.css";
+-import "@fontsource/vazirmatn/latin-700.css";
+ import "./globals.css";
+-import { AppProvider } from "@/components/AppProvider";
+-import { Shell } from "@/components/Shell";
+ 
+ export const metadata: Metadata = {
+-  title: "Piano Academy | آکادمی پیانو",
+-  description: "Ear training, sight reading and piano skills — آموزش شنیداری، نت‌خوانی و مهارت پیانو",
++  title: "Piano Academy — آکادمی پیانو",
++  description:
++    "تربیت گوش، نت‌خوانی و مهارت پیانو — ear training, sight reading and piano skills with headphones, microphone or MIDI. / Ear Training • Sight Reading • Piano Skills.",
++  keywords: ["piano", "ear training", "sight reading", "آموزش پیانو", "تربیت گوش", "نت‌خوانی", "MIDI"],
+ };
+-export const viewport: Viewport = { themeColor: "#0b1530", width: "device-width", initialScale: 1 };
+ 
+-const boot = `try{var s=JSON.parse(localStorage.getItem('pa_settings')||'{}');var d=document.documentElement;var l=s.language||'fa';d.lang=l;d.dir=l==='fa'?'rtl':'ltr';d.dataset.theme=s.theme||'dark';}catch(e){}`;
++export const viewport: Viewport = {
++  themeColor: "#0a1024",
++  width: "device-width",
++  initialScale: 1,
++};
+ 
+ export default function RootLayout({ children }: { children: ReactNode }) {
+   return (
+-    <html lang="fa" dir="rtl" data-theme="dark" suppressHydrationWarning>
++    <html lang="fa" dir="rtl" data-theme="navy">
+       <head>
+-        <script dangerouslySetInnerHTML={{ __html: boot }} />
++        <link rel="preconnect" href="https://fonts.googleapis.com" />
++        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
++        <link
++          href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;600;800&family=EB+Garamond:ital,wght@0,500;1,400;1,500&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Music&display=swap"
++          rel="stylesheet"
++        />
+       </head>
+-      <body className="min-h-screen antialiased">
+-        <AppProvider>
+-          <Shell>{children}</Shell>
+-        </AppProvider>
+-      </body>
++      <body>{children}</body>
+     </html>
+   );
+ }
+diff -ru incoming3/a/src/app/page.tsx incoming3/b/src/app/page.tsx
+--- incoming3/a/src/app/page.tsx	2026-12-07 03:32:00.000000000 +0000
++++ incoming3/b/src/app/page.tsx	2026-12-07 05:05:12.000000000 +0000
+@@ -1,130 +1,89 @@
+ "use client";
+-import Link from "next/link";
+-import { useApp } from "@/components/AppProvider";
+-import { coachAdvice } from "@/lib/coach";
+-import { useProgress } from "@/lib/useProgress";
+-import { ALL_SKILLS } from "@/lib/questions";
+-import { loadSkillStates, stateOf } from "@/lib/api";
+-import { useEffect, useState } from "react";
+-
+-export default function Home() {
+-  const { t, n, profile, settings, lang } = useApp();
+-  const { data } = useProgress();
+-  const [local, setLocal] = useState<ReturnType<typeof loadSkillStates>>({});
++
++import { useEffect } from "react";
++import { AppProvider, useApp } from "@/lib/store";
++import { Mark, NavRail } from "@/components/ui";
++import { Home } from "@/sections/Home";
++import { Ear } from "@/sections/Ear";
++import { Sight } from "@/sections/Sight";
++import { Piano } from "@/sections/Piano";
++import { Exams } from "@/sections/Exams";
++import { Progress } from "@/sections/Progress";
++import { Courses } from "@/sections/Courses";
++import { Settings } from "@/sections/Settings";
++
++function Shell() {
++  const { section, t, lang, setLang, sync, go } = useApp();
++
+   useEffect(() => {
+-    const id = setTimeout(() => setLocal(loadSkillStates()), 0);
+-    return () => clearTimeout(id);
+-  }, []);
+-  const states = { ...local, ...(data?.states ?? {}) };
+-  const today = data?.todayCount ?? 0;
+-  const goal = settings.dailyGoal;
+-  const pct = Math.min(1, today / goal);
+-  const R = 42;
+-  const C = 2 * Math.PI * R;
+-  const quick = [
+-    { href: "/ear/note", icon: "👂", k: "nav.ear" },
+-    { href: "/reading/treble", icon: "🎼", k: "nav.reading" },
+-    { href: "/piano", icon: "🎹", k: "nav.piano" },
+-    { href: "/exams", icon: "📝", k: "nav.exams" },
+-    { href: "/courses", icon: "📚", k: "nav.courses" },
+-    { href: "/progress", icon: "📈", k: "nav.progress" },
+-  ];
++    const handler = () => setLang(lang === "fa" ? "en" : "fa");
++    window.addEventListener("pa:toggle-lang", handler);
++    return () => window.removeEventListener("pa:toggle-lang", handler);
++  }, [lang, setLang]);
++
+   return (
+-    <div className="space-y-5">
+-      <div className="flex items-center justify-between gap-3">
+-        <div>
+-          <h1 className="text-2xl font-bold">{profile.name ? t("home.greetNamed", { name: profile.name }) : t("home.greet")} 👋</h1>
+-          <p className="text-sm text-muted">{t("app.tag")}</p>
+-        </div>
+-        <div className="chip !border-gold !text-gold text-sm">🔥 {n(data?.streak ?? 0)} {t("home.streak")}</div>
+-      </div>
++    <div className="min-h-screen">
++      <NavRail />
+ 
+-      <div className="card flex flex-col items-center gap-5 bg-gradient-to-br from-surface to-surface2 sm:flex-row">
+-        <div className="relative h-28 w-28 shrink-0">
+-          <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+-            <circle cx="50" cy="50" r={R} stroke="var(--line)" strokeWidth="9" fill="none" />
+-            <circle cx="50" cy="50" r={R} stroke="var(--gold)" strokeWidth="9" fill="none" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
+-          </svg>
+-          <div className="absolute inset-0 grid place-items-center text-center">
+-            <div>
+-              <div className="num text-2xl font-bold">{n(today)}</div>
+-              <div className="num text-[11px] text-muted">/ {n(goal)}</div>
+-            </div>
++      <div className="lg:ps-[168px]">
++        {/* mobile header */}
++        <header
++          className="sticky top-0 z-30 flex items-center justify-between border-b border-[var(--hair)] px-4 py-3 lg:hidden"
++          style={{ background: "color-mix(in srgb, var(--bg) 92%, transparent)", backdropFilter: "blur(8px)" }}
++        >
++          <button type="button" className="flex items-center gap-2" onClick={() => go("home")}>
++            <Mark />
++            <span className="text-[13.5px] font-extrabold">{t("brand")}</span>
++          </button>
++          <div className="flex items-center gap-2">
++            <span className="metric text-[10.5px] text-[var(--muted)]">
++              {sync === "error" ? t("common.offline") : sync === "saving" ? "…" : t("common.saved")}
++            </span>
++            <button
++              type="button"
++              className="rounded-sm px-3 py-1.5 text-[12px] font-bold"
++              style={{ border: "1px solid var(--hair)", background: "var(--panel)" }}
++              onClick={() => setLang(lang === "fa" ? "en" : "fa")}
++            >
++              {lang === "fa" ? "EN" : "فا"}
++            </button>
+           </div>
+-        </div>
+-        <div className="flex-1 text-center sm:text-start">
+-          <h2 className="text-xl font-bold">{t("home.daily")}</h2>
+-          <p className="text-sm text-muted">{t("home.dailyDesc")}</p>
+-          <p className="mt-1 text-sm">{t("home.dailyGoal", { n: today, goal })}</p>
+-          <Link href="/exams/daily" className="btn btn-gold mt-3 w-full sm:w-auto">▶ {t("home.startDaily")}</Link>
+-        </div>
+-      </div>
++        </header>
+ 
+-      <div className="card border-gold/50">
+-        <div className="mb-1 flex items-center gap-2 font-bold text-gold">🧠 {t("home.coach")}</div>
+-        <p className="leading-7">{coachAdvice(data, t, n)}</p>
+-      </div>
+-
+-      <div>
+-        <h2 className="mb-3 font-bold">{t("home.quick")}</h2>
+-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+-          {quick.map((q) => (
+-            <Link key={q.href} href={q.href} className="card !p-3 text-center transition hover:border-gold">
+-              <div className="text-2xl">{q.icon}</div>
+-              <div className="mt-1 text-xs font-bold">{t(q.k)}</div>
+-            </Link>
+-          ))}
+-        </div>
+-      </div>
+-
+-      <div className="card">
+-        <h2 className="mb-3 font-bold">{t("home.skills")}</h2>
+-        <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+-          {ALL_SKILLS.map((s) => {
+-            const lv = stateOf(states, s).level;
+-            return (
+-              <div key={s}>
+-                <div className="mb-1 flex justify-between text-sm">
+-                  <span>{t(`skill.${s}`)}</span>
+-                  <span className="text-muted">{t("common.level")} {n(lv)}</span>
+-                </div>
+-                <div className="flex gap-1">
+-                  {[1, 2, 3, 4, 5].map((i) => (
+-                    <div key={i} className={`h-2 flex-1 rounded-full ${i <= lv ? "bg-gold" : "bg-surface2"}`} />
+-                  ))}
+-                </div>
+-              </div>
+-            );
+-          })}
+-        </div>
+-      </div>
++        <main className="px-4 pt-6 pb-28 sm:px-8 lg:pt-8 lg:pb-16">
++          <div className="mx-auto w-full max-w-[1280px]">
++            {section === "home" && <Home />}
++            {section === "ear" && <Ear />}
++            {section === "sight" && <Sight />}
++            {section === "piano" && <Piano />}
++            {section === "exams" && <Exams />}
++            {section === "progress" && <Progress />}
++            {section === "courses" && <Courses />}
++            {section === "settings" && <Settings />}
++          </div>
++        </main>
+ 
+-      <div className="grid gap-4 sm:grid-cols-2">
+-        <div className="card">
+-          <h2 className="mb-2 font-bold">{t("home.recent")}</h2>
+-          {data && data.achievements.length ? (
+-            <ul className="space-y-2">
+-              {data.achievements.slice(0, 3).map((a) => (
+-                <li key={a.code} className="flex items-center gap-3">
+-                  <span className="text-2xl">🏅</span>
+-                  <div>
+-                    <div className="font-bold">{t(`ach.${a.code}`)}</div>
+-                    <div className="text-xs text-muted">{t(`ach.${a.code}.d`)}</div>
+-                  </div>
+-                </li>
+-              ))}
+-            </ul>
+-          ) : (
+-            <p className="text-sm text-muted">{t("home.noAch")}</p>
+-          )}
+-        </div>
+-        <div className="card">
+-          <h2 className="mb-2 font-bold">🎹 🎤 📱</h2>
+-          <p className="text-sm leading-7 text-muted">{t("home.modes")}</p>
+-          <Link href="/settings" className="btn btn-ghost mt-3 text-sm">{t("nav.settings")}</Link>
+-          <span className="hidden">{lang}</span>
+-        </div>
++        <footer className="border-t border-[var(--hair)] px-4 py-6 sm:px-8" style={{ background: "var(--panel-2)" }}>
++          <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3">
++            <div className="flex items-center gap-2">
++              <Mark size={20} />
++              <span className="text-[13px] font-bold">{t("brand")}</span>
++              <span className="caption ms-2">{t("tagline")}</span>
++            </div>
++            <span className="metric text-[11px] text-[var(--muted)]">
++              {t("settings.version")} · {sync === "error" ? t("common.offline") : "offline-first"}
++            </span>
++          </div>
++        </footer>
+       </div>
+     </div>
+   );
+ }
++
++export default function Page() {
++  return (
++    <AppProvider>
++      <Shell />
++    </AppProvider>
++  );
++}
+Only in incoming3/a/src/app: piano
+Only in incoming3/a/src/app: profile
+Only in incoming3/a/src/app: progress
+Only in incoming3/a/src/app: reading
+Only in incoming3/a/src/app: settings
+Only in incoming3/a/src/app: welcome
+Only in incoming3/a/src/components: AppProvider.tsx
+Only in incoming3/a/src/components: CourseDetail.tsx
+Only in incoming3/a/src/components: ExamQuiz.tsx
+Only in incoming3/a/src/components: InputPanel.tsx
+diff -ru incoming3/a/src/components/Keyboard.tsx incoming3/b/src/components/Keyboard.tsx
+--- incoming3/a/src/components/Keyboard.tsx	2026-12-07 03:32:00.000000000 +0000
++++ incoming3/b/src/components/Keyboard.tsx	2026-12-07 05:05:12.000000000 +0000
+@@ -1,130 +1,133 @@
+ "use client";
+-import { useEffect, useRef } from "react";
+-import { piano } from "@/lib/audio";
+-import { NameCtx, isBlack, midiName } from "@/lib/music";
+ 
+-export function Keyboard({
+-  lo,
+-  hi,
+-  pressed,
+-  hint,
+-  good,
+-  bad,
+-  names,
+-  nameCtx,
+-  onDown,
+-  onUp,
+-  center,
+-  sound = true,
+-  height = 150,
+-}: {
+-  lo: number;
+-  hi: number;
+-  pressed?: Set<number>;
+-  hint?: number[];
+-  good?: number[];
+-  bad?: number[];
+-  names?: boolean;
+-  nameCtx?: NameCtx;
+-  onDown?: (m: number) => void;
+-  onUp?: (m: number) => void;
+-  center?: number;
+-  sound?: boolean;
++import { useMemo } from "react";
++import { LETTERS, spell } from "@/lib/music";
++
++type Props = {
++  low?: number;
++  high?: number;
++  active?: number[];
++  /** gold ring on the key that answers the question */
++  reveal?: number | null;
++  onKey?: (midi: number) => void;
++  showNames?: boolean;
+   height?: number;
+-}) {
+-  const releases = useRef(new Map<number, () => void>());
+-  const wrap = useRef<HTMLDivElement>(null);
+-  const whites: number[] = [];
+-  for (let m = lo; m <= hi; m++) if (!isBlack(m)) whites.push(m);
+-  const W = 100 / whites.length;
+-  const KEYW = 34;
+-
+-  useEffect(() => {
+-    const el = wrap.current;
+-    if (!el || center === undefined) return;
+-    const idx = whites.findIndex((m) => m >= center);
+-    const inner = el.scrollWidth;
+-    const target = (Math.max(0, idx) / whites.length) * inner + (inner / whites.length) * 3.5 - el.clientWidth / 2;
+-    el.scrollLeft = Math.max(0, target);
+-    // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [center, lo, hi]);
+-
+-  const down = (m: number) => (e: React.PointerEvent) => {
+-    e.stopPropagation();
+-    e.preventDefault();
+-    if (sound) releases.current.get(m)?.();
+-    if (sound) releases.current.set(m, piano.noteOn(m, 0.8));
+-    onDown?.(m);
+-  };
+-  const up = (m: number) => () => {
+-    const r = releases.current.get(m);
+-    if (r) {
+-      r();
+-      releases.current.delete(m);
+-      onUp?.(m);
+-    } else if (!sound) onUp?.(m);
+-  };
++  disabled?: boolean;
++  className?: string;
++};
++
++const isBlack = (m: number) => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
++
++export function Keyboard({
++  low = 48,
++  high = 83,
++  active = [],
++  reveal = null,
++  onKey,
++  showNames = false,
++  height = 132,
++  disabled = false,
++  className = "",
++}: Props) {
++  const whites = useMemo(() => {
++    const out: number[] = [];
++    for (let m = low; m <= high; m++) if (!isBlack(m)) out.push(m);
++    return out;
++  }, [low, high]);
+ 
+-  const style = (m: number, black: boolean) => {
+-    if (bad?.includes(m)) return "var(--bad)";
+-    if (good?.includes(m)) return "var(--good)";
+-    if (pressed?.has(m)) return "var(--gold)";
+-    if (hint?.includes(m)) return "color-mix(in srgb, var(--gold) 55%, " + (black ? "#111" : "#fff") + ")";
+-    return black ? "#14161f" : "#fbfbf6";
++  const blacks = useMemo(() => {
++    const out: { midi: number; left: number }[] = [];
++    const w = 100 / whites.length;
++    for (let m = low; m <= high; m++) {
++      if (!isBlack(m)) continue;
++      const before = whites.filter((x) => x < m).length;
++      out.push({ midi: m, left: before * w - (w * 0.62) / 2 });
++    }
++    return out;
++  }, [low, high, whites]);
++
++  const w = 100 / whites.length;
++  const activeSet = new Set(active);
++
++  const press = (m: number) => {
++    if (disabled) return;
++    onKey?.(m);
+   };
+ 
+   return (
+-    <div ref={wrap} dir="ltr" className="overflow-x-auto rounded-2xl border border-line bg-black/30 p-1 select-none" style={{ touchAction: "pan-x" }}>
+-      <div className="relative" style={{ minWidth: whites.length * KEYW, width: "100%", height }}>
+-        <div className="flex h-full">
+-          {whites.map((m) => (
+-            <button
+-              key={m}
+-              type="button"
+-              aria-label={`key ${m}`}
+-              onPointerDown={down(m)}
+-              onPointerUp={up(m)}
+-              onPointerLeave={up(m)}
+-              onPointerCancel={up(m)}
+-              className="relative flex-1 rounded-b-lg border border-neutral-400 text-[11px] font-bold text-neutral-700"
+-              style={{ background: style(m, false), touchAction: "none" }}
+-            >
+-              <span className="pointer-events-none absolute inset-x-0 bottom-1.5 text-center">
+-                {names && nameCtx ? midiName(m, nameCtx) : ""}
+-              </span>
+-            </button>
+-          ))}
+-        </div>
+-        {Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)
+-          .filter(isBlack)
+-          .map((m) => {
+-            const before = whites.filter((w) => w < m).length;
+-            if (before === 0 || before >= whites.length + 0) return null;
+-            return (
+-              <button
+-                key={m}
+-                type="button"
+-                aria-label={`key ${m}`}
+-                onPointerDown={down(m)}
+-                onPointerUp={up(m)}
+-                onPointerLeave={up(m)}
+-                onPointerCancel={up(m)}
+-                className="absolute top-0 z-10 rounded-b-md border border-black text-[9px] font-bold text-white"
+-                style={{
+-                  left: `${before * W - W * 0.3}%`,
+-                  width: `${W * 0.6}%`,
+-                  height: "62%",
+-                  background: style(m, true),
+-                  touchAction: "none",
+-                }}
++    <div
++      className={`relative select-none ${className}`}
++      style={{ height }}
++      role="group"
++      aria-label="Piano keyboard"
++    >
++      {whites.map((m) => {
++        const s = spell(m);
++        const isReveal = reveal === m;
++        return (
++          <button
++            key={m}
++            type="button"
++            disabled={disabled}
++            onClick={() => press(m)}
++            className="wkey absolute top-0 flex flex-col items-end justify-end pb-1.5"
++            style={{
++              left: `${whites.indexOf(m) * w}%`,
++              width: `${w}%`,
++              height: "100%",
++              zIndex: 1,
++              borderColor: isReveal ? "var(--brass)" : undefined,
++              boxShadow: isReveal ? "0 0 0 2px var(--brass), 0 0 22px -6px var(--brass)" : undefined,
++            }}
++            data-active={activeSet.has(m) || isReveal}
++            aria-label={`${s.letter}${s.octave}`}
++          >
++            {showNames && !isBlack(m) && (
++              <span
++                className="metric text-[9px] leading-none"
++                style={{ color: activeSet.has(m) || isReveal ? "var(--brass-ink)" : "#8b8577" }}
+               >
+-                <span className="pointer-events-none absolute inset-x-0 bottom-1 text-center">
+-                  {names && nameCtx ? midiName(m, nameCtx).replace(/\d/, "") : ""}
+-                </span>
+-              </button>
+-            );
+-          })}
+-      </div>
++                {s.letter}
++                <sub className="text-[7px]">{s.octave}</sub>
++              </span>
++            )}
++          </button>
++        );
++      })}
++
++      {blacks.map(({ midi, left }) => {
++        const s = spell(midi);
++        const isReveal = reveal === midi;
++        return (
++          <button
++            key={midi}
++            type="button"
++            disabled={disabled}
++            onClick={() => press(midi)}
++            className="bkey"
++            style={{
++              left: `${left}%`,
++              width: `${w * 0.62}%`,
++              height: `${height * 0.62}px`,
++              borderColor: isReveal ? "var(--brass)" : undefined,
++              background: isReveal
++                ? "linear-gradient(180deg, var(--brass), #8a6412)"
++                : undefined,
++              boxShadow: isReveal ? "0 0 18px -4px var(--brass)" : undefined,
++            }}
++            data-active={activeSet.has(midi)}
++            aria-label={`${s.letter}${s.acc === 1 ? "#" : s.acc === -1 ? "b" : ""}${s.octave}`}
++          />
++        );
++      })}
+     </div>
+   );
+ }
++
++/** Which octave labels a key sits in — used by the studio readout. */
++export function keyLabel(midi: number): string {
++  const s = spell(midi);
++  const letter = LETTERS.indexOf(s.letter);
++  void letter;
++  return `${s.letter}${s.acc === 1 ? "#" : s.acc === -1 ? "b" : ""}${s.octave}`;
++}
+Only in incoming3/a/src/components: Quiz.tsx
+Only in incoming3/a/src/components: RhythmView.tsx
+Only in incoming3/a/src/components: Shell.tsx
+Only in incoming3/a/src/components: SkillHub.tsx
+Only in incoming3/a/src/components: SkillQuiz.tsx
+diff -ru incoming3/a/src/components/Staff.tsx incoming3/b/src/components/Staff.tsx
+--- incoming3/a/src/components/Staff.tsx	2026-12-07 03:32:00.000000000 +0000
++++ incoming3/b/src/components/Staff.tsx	2026-12-07 05:05:12.000000000 +0000
+@@ -1,112 +1,204 @@
+-import { GLYPHS } from "@/lib/glyphs";
+-import { Spelled, keySigSteps, step } from "@/lib/music";
++"use client";
+ 
+-export interface Col {
+-  notes: Spelled[];
+-  state?: "todo" | "current" | "done" | "wrong";
+-}
+-const GAP = 12;
+-const BOTTOM_Y = 114;
+-const S = GAP / 250;
+-const BOTTOM_STEP = { treble: 30, bass: 18 };
+-
+-function Glyph({ name, x, y, fill }: { name: string; x: number; y: number; fill: string }) {
+-  const g = GLYPHS[name];
+-  return <path d={g.d} fill={fill} transform={`translate(${x - g.b[0] * S},${y}) scale(${S},${-S})`} />;
+-}
+-const colorOf = (s?: Col["state"]) =>
+-  s === "current" ? "var(--gold)" : s === "done" ? "var(--good)" : s === "wrong" ? "var(--bad)" : "currentColor";
++import { type Clef, spell, staffPosition } from "@/lib/music";
+ 
++type Props = {
++  midi?: number | null;
++  clef?: Clef;
++  prefer?: "sharp" | "flat";
++  /** shows where a wrong answer actually was */
++  ghost?: number | null;
++  muted?: boolean;
++  width?: number;
++  space?: number;
++  className?: string;
++};
++
++/**
++ * Hand-set staff: hairline rules, an engraved note head, ledger lines and
++ * accidentals — drawn as geometry so it works without a music font.
++ */
+ export function Staff({
+-  clef,
+-  columns,
+-  keysig = 0,
+-  scale = 1.35,
+-}: {
+-  clef: "treble" | "bass";
+-  columns: Col[];
+-  keysig?: number;
+-  scale?: number;
+-}) {
+-  const bStep = BOTTOM_STEP[clef];
+-  const yOf = (st: number) => BOTTOM_Y - (st - bStep) * (GAP / 2);
+-  const ksSteps = keySigSteps(keysig, clef);
+-  const ksW = ksSteps.length ? ksSteps.length * 11 + 8 : 0;
+-  const startX = 46 + ksW;
+-  const multi = columns.length > 1;
+-  const chordy = columns.some((c) => c.notes.length > 2);
+-  const spacing = multi ? 34 : 0;
+-  const colX = (i: number) => startX + (multi ? 26 : 62) + i * spacing + (chordy ? 12 : 0);
+-  const width = Math.max(multi ? colX(columns.length - 1) + 30 : 230, 190);
+-
+-  let minY = yOf(bStep + 8) - 26;
+-  let maxY = BOTTOM_Y + 30;
+-  const lines: number[] = [];
+-  const elems: React.ReactNode[] = [];
+-
+-  columns.forEach((c, ci) => {
+-    const cx = colX(ci);
+-    const col = colorOf(c.state);
+-    const steps = c.notes.map(step);
+-    const ys = steps.map(yOf);
+-    if (!steps.length) return;
+-    const lo = Math.min(...steps);
+-    const hi = Math.max(...steps);
+-    // ledger lines
+-    const ledger: number[] = [];
+-    for (let s = bStep - 2; s >= lo; s -= 2) ledger.push(s);
+-    for (let s = bStep + 10; s <= hi; s += 2) ledger.push(s);
+-    ledger.forEach((s) =>
+-      elems.push(<line key={`l${ci}-${s}`} x1={cx - 13} x2={cx + 13} y1={yOf(s)} y2={yOf(s)} stroke="currentColor" strokeWidth={1.4} />),
++  midi = null,
++  clef = "treble",
++  prefer = "sharp",
++  ghost = null,
++  muted = false,
++  width = 620,
++  space = 16,
++  className = "",
++}: Props) {
++  const s = space;
++  const top = 74;
++  const bottom = top + 4 * s;
++  const step = s / 2;
++  const left = 26;
++  const right = width - 26;
++  const clefX = left + 8;
++  const noteX = left + (right - left) * 0.58;
++
++  const y = (pos: number) => bottom - pos * step;
++
++  const lines = [0, 1, 2, 3, 4].map((i) => bottom - i * s);
++
++  /*
++   * Noto Music metrics (measured from the font, unitsPerEm = 1000):
++   *   G clef bbox y -398 … 1334   → 1.732em tall, baseline sits 0.398em above its foot
++   *   F clef bbox y  101 …  900   → 0.799em tall, whole glyph above the baseline
++   * Sized so the G clef reaches 1.5 spaces above the staff and dips 1.25 below,
++   * and the F clef body centres on the F line (pos 6).
++   */
++  const clefFont = clef === "treble" ? s * 3.897 : s * 3.88;
++  const clefBaseline =
++    clef === "treble"
++      ? bottom - 0.3 * s
++      : bottom - 6 * step + 0.5005 * clefFont;
++
++  const pos = midi != null ? staffPosition(midi, clef, prefer) : null;
++  const gpos = ghost != null ? staffPosition(ghost, clef, prefer) : null;
++
++  const ledgers = (p: number | null): number[] => {
++    if (p == null) return [];
++    const out: number[] = [];
++    if (p < 0) for (let q = -2; q >= p; q -= 2) out.push(q);
++    if (p > 8) for (let q = 10; q <= p; q += 2) out.push(q);
++    return out;
++  };
++
++  const renderNote = (p: number, m: number, color: string, animate: boolean) => {
++    const ny = y(p);
++    // engraved proportions: one staff-space wide, 0.7 space tall, tilted 20°
++    const rx = s * 0.52;
++    const ry = s * 0.36;
++    const stemUp = p < 4;
++    const stemX = stemUp ? noteX + rx * 0.92 : noteX - rx * 0.92;
++    const stemLen = s * 3.4;
++    const stemY2 = stemUp ? ny - stemLen : ny + stemLen;
++    const sp = spell(m, prefer);
++    const acc = sp.acc ? (sp.acc === 1 ? "♯" : "♭") : null;
++    // accidental metrics from Noto Music: sharp/natural sit ~0.131em above the
++    // baseline at their centre, the flat ~0.28em
++    const accSize = s * 2;
++    const accCenter = sp.acc === -1 ? 0.28 : 0.131;
++    const accBaseline = ny + accCenter * accSize;
++
++    return (
++      <g key={`${p}-${m}-${color}`} className={animate ? "anim-engrave" : undefined} style={{ transformOrigin: `${noteX}px ${ny}px` }}>
++        {ledgers(p).map((q) => (
++          <line
++            key={`lg${q}`}
++            x1={noteX - rx - 14}
++            x2={noteX + rx + 14}
++            y1={y(q)}
++            y2={y(q)}
++            stroke="currentColor"
++            strokeWidth={1.6}
++            opacity={0.85}
++          />
++        ))}
++        <line
++          x1={stemX}
++          x2={stemX}
++          y1={ny}
++          y2={stemY2}
++          stroke={color}
++          strokeWidth={1.8}
++          strokeLinecap="round"
++        />
++        <ellipse
++          cx={noteX}
++          cy={ny}
++          rx={rx}
++          ry={ry}
++          fill={color}
++          transform={`rotate(-20 ${noteX} ${ny})`}
++        />
++        {acc && (
++          <text
++            x={noteX - rx - 9}
++            y={accBaseline}
++            fill={color}
++            fontSize={accSize}
++            fontFamily='"Noto Music", "Segoe UI Symbol", "Apple Symbols", serif'
++            textAnchor="middle"
++          >
++            {acc}
++          </text>
++        )}
++        <title>{spell(m, prefer).letter}</title>
++      </g>
+     );
+-    // stem
+-    const avg = steps.reduce((a, b) => a + b, 0) / steps.length;
+-    const up = avg < bStep + 4;
+-    const yMin = Math.min(...ys);
+-    const yMax = Math.max(...ys);
+-    const stemX = up ? cx + 6 : cx - 6;
+-    const y1 = up ? yMax : yMin;
+-    const y2 = up ? Math.min(yMin - 36, yOf(bStep + 4) - 6) : Math.max(yMax + 36, yOf(bStep + 4) + 6);
+-    elems.push(<line key={`s${ci}`} x1={stemX} x2={stemX} y1={y1} y2={y2} stroke={col} strokeWidth={1.5} />);
+-    minY = Math.min(minY, y2 - 6, yMin - 12);
+-    maxY = Math.max(maxY, y2 + 6, yMax + 12);
+-    // heads & accidentals
+-    let k = 0;
+-    c.notes.forEach((n, ni) => {
+-      const y = ys[ni];
+-      elems.push(<ellipse key={`h${ci}-${ni}`} cx={cx} cy={y} rx={6.8} ry={4.8} transform={`rotate(-20 ${cx} ${y})`} fill={col} />);
+-      if (n.a !== 0) {
+-        const ax = cx - 20 - k * 11;
+-        k++;
+-        elems.push(<Glyph key={`a${ci}-${ni}`} name={n.a > 0 ? "sharp" : "flat"} x={ax} y={y + (n.a > 0 ? 131 : 70) * S} fill={col} />);
+-      }
+-    });
+-  });
+-  void lines;
++  };
+ 
+-  const vbY = Math.floor(minY);
+-  const vbH = Math.ceil(maxY - minY);
+   return (
+     <svg
+-      viewBox={`0 ${vbY} ${width} ${vbH}`}
+-      style={{ width: "100%", maxWidth: width * scale, color: "var(--fg)" }}
+-      className="mx-auto block"
++      viewBox={`0 0 ${width} ${top + 4 * s + 40}`}
++      className={`w-full ${className}`}
+       role="img"
+-      aria-label="staff"
++      aria-label={`Staff, ${clef === "treble" ? "G" : "F"} clef`}
++      style={{ color: "var(--fg)" }}
+     >
+-      {[0, 1, 2, 3, 4].map((i) => (
+-        <line key={i} x1={4} x2={width - 4} y1={BOTTOM_Y - i * GAP} y2={BOTTOM_Y - i * GAP} stroke="currentColor" strokeWidth={1.3} opacity={0.75} />
+-      ))}
+-      <line x1={4} x2={4} y1={BOTTOM_Y - 4 * GAP} y2={BOTTOM_Y} stroke="currentColor" strokeWidth={1.5} />
+-      {clef === "treble" ? (
+-        <Glyph name="treble" x={10} y={BOTTOM_Y + 6} fill="currentColor" />
+-      ) : (
+-        <Glyph name="bass" x={10} y={BOTTOM_Y - 4 * GAP - 0.1 * GAP + GLYPHS.bass.b[3] * S} fill="currentColor" />
+-      )}
+-      {ksSteps.map((s, i) => (
+-        <Glyph key={i} name={keysig > 0 ? "sharp" : "flat"} x={46 + i * 11} y={yOf(s) + (keysig > 0 ? 131 : 70) * S} fill="currentColor" />
++      {lines.map((ly, i) => (
++        <line
++          key={i}
++          x1={left}
++          x2={right}
++          y1={ly}
++          y2={ly}
++          stroke="currentColor"
++          strokeWidth={1.1}
++          opacity={muted ? 0.32 : 0.7}
++        />
+       ))}
+-      {elems}
++
++      {/* clef: Noto Music, with platform music-symbol fonts as fallback */}
++      <text
++        x={clefX}
++        y={clefBaseline}
++        fontSize={clefFont}
++        fontFamily='"Noto Music", "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", serif'
++        fill="currentColor"
++        opacity={muted ? 0.4 : 0.92}
++      >
++        {clef === "treble" ? "𝄞" : "𝄢"}
++      </text>
++
++      {/* barline at the end of the plate */}
++      <line x1={right} x2={right} y1={top - 4} y2={bottom + 4} stroke="currentColor" strokeWidth={1.1} opacity={0.5} />
++
++      {gpos != null && renderNote(gpos, ghost as number, "var(--copper)", false)}
++      {pos != null && midi != null && renderNote(pos, midi, "var(--brass)", true)}
+     </svg>
+   );
+ }
++
++/** Grand staff: two staves joined by a brace; the note lands on its own side. */
++export function GrandStaff(props: Props & { midi?: number | null }) {
++  const { midi = null } = props;
++  const onTreble = midi != null && midi >= 60;
++  return (
++    <div className="relative">
++      <div className={onTreble ? "" : "opacity-35"}>
++        <Staff {...props} clef="treble" midi={onTreble ? midi : null} ghost={onTreble ? props.ghost ?? null : null} />
++      </div>
++      <div className={onTreble ? "opacity-35" : ""}>
++        <Staff {...props} clef="bass" midi={!onTreble && midi != null ? midi : null} ghost={!onTreble ? props.ghost ?? null : null} />
++      </div>
++      <svg
++        className="pointer-events-none absolute inset-y-6"
++        style={{ insetInlineStart: 4, width: 18, height: "calc(100% - 3rem)" }}
++        viewBox="0 0 18 200"
++        preserveAspectRatio="none"
++        aria-hidden="true"
++      >
++        <path
++          d="M15 2 C6 30 14 70 8 100 C2 130 12 170 15 198"
++          fill="none"
++          stroke="currentColor"
++          strokeWidth={2.2}
++          opacity={0.65}
++        />
++      </svg>
++    </div>
++  );
++}
+Only in incoming3/b/src/components: ui.tsx
+diff -ru incoming3/a/src/db/schema.ts incoming3/b/src/db/schema.ts
+--- incoming3/a/src/db/schema.ts	2026-12-07 03:32:00.000000000 +0000
++++ incoming3/b/src/db/schema.ts	2026-12-07 05:05:12.000000000 +0000
+@@ -1,111 +1,40 @@
+ import {
+   boolean,
+-  index,
+   integer,
+   pgTable,
+-  real,
+   serial,
+   text,
+   timestamp,
+-  uniqueIndex,
+-  varchar,
+ } from "drizzle-orm/pg-core";
+ 
+ export const users = pgTable("users", {
+-  id: varchar("id", { length: 64 }).primaryKey(),
+-  name: text("name").notNull().default(""),
+-  level: varchar("level", { length: 16 }).notNull().default("beginner"),
+-  createdAt: timestamp("created_at").notNull().defaultNow(),
++  id: serial("id").primaryKey(),
++  name: text("name").notNull().default("هنرجو"),
++  level: integer("level").notNull().default(1),
++  lang: text("lang").notNull().default("fa"),
++  noteSystem: text("note_system").notNull().default("fa"),
++  theme: text("theme").notNull().default("navy"),
++  midiInput: text("midi_input").notNull().default("off"),
++  createdAt: timestamp("created_at", { withTimezone: true })
++    .notNull()
++    .defaultNow(),
+ });
+ 
+-export const settings = pgTable("settings", {
+-  userId: varchar("user_id", { length: 64 })
+-    .primaryKey()
+-    .references(() => users.id, { onDelete: "cascade" }),
+-  language: varchar("language", { length: 4 }).notNull().default("fa"),
+-  noteNaming: varchar("note_naming", { length: 12 }).notNull().default("solfege"),
+-  theme: varchar("theme", { length: 8 }).notNull().default("dark"),
+-  volume: real("volume").notNull().default(0.8),
+-  inputMode: varchar("input_mode", { length: 12 }).notNull().default("screen"),
+-  dailyGoal: integer("daily_goal").notNull().default(20),
++/** One row per answered question — the raw material for every report. */
++export const attempts = pgTable("attempts", {
++  id: serial("id").primaryKey(),
++  userId: integer("user_id").notNull(),
++  skill: text("skill").notNull(),
++  expected: text("expected").notNull().default(""),
++  given: text("given").notNull().default(""),
++  correct: boolean("correct").notNull(),
++  responseMs: integer("response_ms").notNull().default(0),
++  difficulty: integer("difficulty").notNull().default(1),
++  demo: boolean("demo").notNull().default(false),
++  createdAt: timestamp("created_at", { withTimezone: true })
++    .notNull()
++    .defaultNow(),
+ });
+ 
+-export const attempts = pgTable(
+-  "attempts",
+-  {
+-    id: serial("id").primaryKey(),
+-    userId: varchar("user_id", { length: 64 })
+-      .notNull()
+-      .references(() => users.id, { onDelete: "cascade" }),
+-    skill: varchar("skill", { length: 24 }).notNull(),
+-    itemKey: varchar("item_key", { length: 64 }).notNull(),
+-    expected: text("expected").notNull(),
+-    answer: text("answer").notNull(),
+-    isCorrect: boolean("is_correct").notNull(),
+-    responseMs: integer("response_ms").notNull(),
+-    difficulty: integer("difficulty").notNull().default(1),
+-    mode: varchar("mode", { length: 16 }).notNull().default("practice"),
+-    source: varchar("source", { length: 12 }).notNull().default("screen"),
+-    createdAt: timestamp("created_at").notNull().defaultNow(),
+-  },
+-  (t) => [index("attempts_user_idx").on(t.userId, t.createdAt)],
+-);
+-
+-export const skillProgress = pgTable(
+-  "skill_progress",
+-  {
+-    id: serial("id").primaryKey(),
+-    userId: varchar("user_id", { length: 64 })
+-      .notNull()
+-      .references(() => users.id, { onDelete: "cascade" }),
+-    skill: varchar("skill", { length: 24 }).notNull(),
+-    level: integer("level").notNull().default(1),
+-    windowTotal: integer("window_total").notNull().default(0),
+-    windowCorrect: integer("window_correct").notNull().default(0),
+-    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+-  },
+-  (t) => [uniqueIndex("skill_progress_uq").on(t.userId, t.skill)],
+-);
+-
+-export const sessions = pgTable(
+-  "sessions",
+-  {
+-    id: serial("id").primaryKey(),
+-    userId: varchar("user_id", { length: 64 })
+-      .notNull()
+-      .references(() => users.id, { onDelete: "cascade" }),
+-    kind: varchar("kind", { length: 24 }).notNull(),
+-    skill: varchar("skill", { length: 24 }).notNull().default("mixed"),
+-    total: integer("total").notNull().default(0),
+-    correct: integer("correct").notNull().default(0),
+-    durationMs: integer("duration_ms").notNull().default(0),
+-    createdAt: timestamp("created_at").notNull().defaultNow(),
+-  },
+-  (t) => [index("sessions_user_idx").on(t.userId, t.createdAt)],
+-);
+-
+-export const achievements = pgTable(
+-  "achievements",
+-  {
+-    id: serial("id").primaryKey(),
+-    userId: varchar("user_id", { length: 64 })
+-      .notNull()
+-      .references(() => users.id, { onDelete: "cascade" }),
+-    code: varchar("code", { length: 32 }).notNull(),
+-    earnedAt: timestamp("earned_at").notNull().defaultNow(),
+-  },
+-  (t) => [uniqueIndex("achievements_uq").on(t.userId, t.code)],
+-);
+-
+-export const lessonProgress = pgTable(
+-  "lesson_progress",
+-  {
+-    id: serial("id").primaryKey(),
+-    userId: varchar("user_id", { length: 64 })
+-      .notNull()
+-      .references(() => users.id, { onDelete: "cascade" }),
+-    lessonId: varchar("lesson_id", { length: 32 }).notNull(),
+-    completedAt: timestamp("completed_at").notNull().defaultNow(),
+-  },
+-  (t) => [uniqueIndex("lesson_progress_uq").on(t.userId, t.lessonId)],
+-);
++export type User = typeof users.$inferSelect;
++export type Attempt = typeof attempts.$inferSelect;
+Only in incoming3/a/src/lib: adaptive.ts
+Only in incoming3/a/src/lib: api.ts
+diff -ru incoming3/a/src/lib/audio.ts incoming3/b/src/lib/audio.ts
+--- incoming3/a/src/lib/audio.ts	2026-12-07 03:32:00.000000000 +0000
++++ incoming3/b/src/lib/audio.ts	2026-12-07 05:05:12.000000000 +0000
+@@ -1,170 +1,124 @@
+-import { midiFreq } from "./music";
++/* A playable piano built from additive partials — no samples, works offline. */
++import { midiToFreq } from "./music";
+ 
+-export interface PlayEvent {
+-  midis: number[];
+-  t: number; // seconds from start
+-  d: number; // duration
+-  v?: number; // velocity 0..1
+-  kind?: "piano" | "click";
+-}
+-
+-class PianoEngine {
+-  ctx: AudioContext | null = null;
+-  master: GainNode | null = null;
+-  volume = 0.8;
+-  private buses = new Set<GainNode>();
+-  private waves = new Map<number, PeriodicWave>();
+-
+-  ensure(): AudioContext | null {
+-    if (typeof window === "undefined") return null;
+-    if (!this.ctx) {
+-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+-      if (!AC) return null;
+-      this.ctx = new AC({ latencyHint: "interactive" });
+-      const comp = this.ctx.createDynamicsCompressor();
+-      comp.threshold.value = -14;
+-      comp.ratio.value = 4;
+-      this.master = this.ctx.createGain();
+-      this.master.gain.value = this.volume;
+-      this.master.connect(comp);
+-      comp.connect(this.ctx.destination);
+-    }
+-    if (this.ctx.state === "suspended") void this.ctx.resume();
+-    return this.ctx;
+-  }
+-
+-  setVolume(v: number) {
+-    this.volume = v;
+-    if (this.master) this.master.gain.value = v;
++let ctx: AudioContext | null = null;
++let master: GainNode | null = null;
++let volume = 0.7;
++
++export function getCtx(): AudioContext | null {
++  if (typeof window === "undefined") return null;
++  const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
++  if (!AC) return null;
++  if (!ctx) {
++    ctx = new AC();
++    master = ctx.createGain();
++    master.gain.value = volume;
++    // a gentle shelf keeps the low partials from crowding the mix
++    const shelf = ctx.createBiquadFilter();
++    shelf.type = "highshelf";
++    shelf.frequency.value = 6000;
++    shelf.gain.value = -6;
++    master.connect(shelf);
++    shelf.connect(ctx.destination);
+   }
++  if (ctx.state === "suspended") void ctx.resume();
++  return ctx;
++}
+ 
+-  private wave(partials: number) {
+-    let w = this.waves.get(partials);
+-    if (!w && this.ctx) {
+-      const real = new Float32Array(partials + 1);
+-      const imag = new Float32Array(partials + 1);
+-      for (let n = 1; n <= partials; n++) {
+-        // piano-like spectrum: strong fundamental, decaying upper partials
+-        imag[n] = (1 / Math.pow(n, 1.15)) * (n === 2 ? 1.1 : 1) * (n % 7 === 0 ? 0.3 : 1);
+-      }
+-      w = this.ctx.createPeriodicWave(real, imag);
+-      this.waves.set(partials, w);
+-    }
+-    return w!;
+-  }
++export function setVolume(v: number) {
++  volume = Math.max(0, Math.min(1, v));
++  if (master && ctx) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.02);
++}
+ 
+-  private bus(): GainNode | null {
+-    const ctx = this.ensure();
+-    if (!ctx || !this.master) return null;
+-    const b = ctx.createGain();
+-    b.connect(this.master);
+-    this.buses.add(b);
+-    return b;
+-  }
++export function getVolume() {
++  return volume;
++}
+ 
+-  private note(bus: GainNode, midi: number, when: number, dur: number, vel: number) {
+-    const ctx = this.ctx!;
+-    const f = midiFreq(midi);
+-    const partials = Math.max(4, Math.min(14, Math.floor(7000 / f)));
+-    const g = ctx.createGain();
+-    const filt = ctx.createBiquadFilter();
+-    filt.type = "lowpass";
+-    const bright = Math.min(9000, f * (4 + vel * 10));
+-    filt.frequency.setValueAtTime(bright, when);
+-    filt.frequency.setTargetAtTime(Math.max(f * 1.5, 500), when + 0.02, 0.6);
+-    filt.Q.value = 0.4;
+-    const peak = 0.32 * (0.35 + 0.65 * vel) * (midi < 40 ? 0.9 : 1);
+-    const decay = Math.max(1.2, 5 - (midi - 21) * 0.045); // seconds-ish
+-    g.gain.setValueAtTime(0.0001, when);
+-    g.gain.linearRampToValueAtTime(peak, when + 0.005);
+-    g.gain.setTargetAtTime(peak * 0.25, when + 0.005, 0.25);
+-    g.gain.setTargetAtTime(0, when + 0.3, decay / 3);
+-    const end = when + Math.max(0.15, dur);
+-    g.gain.setTargetAtTime(0, end, 0.09);
+-    const stopAt = end + 0.7;
+-    for (const detune of [-2, 2]) {
+-      const o = ctx.createOscillator();
+-      o.setPeriodicWave(this.wave(partials));
+-      o.frequency.value = f;
+-      o.detune.value = detune;
+-      const og = ctx.createGain();
+-      og.gain.value = 0.5;
+-      o.connect(og);
+-      og.connect(filt);
+-      o.start(when);
+-      o.stop(stopAt);
+-    }
+-    filt.connect(g);
+-    g.connect(bus);
+-  }
++type VoiceOpts = { duration?: number; gain?: number; when?: number; bright?: number };
+ 
+-  private click(bus: GainNode, when: number, vel: number) {
+-    const ctx = this.ctx!;
+-    const o = ctx.createOscillator();
+-    const g = ctx.createGain();
+-    o.type = "triangle";
+-    o.frequency.setValueAtTime(1200, when);
+-    o.frequency.exponentialRampToValueAtTime(700, when + 0.05);
+-    g.gain.setValueAtTime(0.5 * vel, when);
+-    g.gain.exponentialRampToValueAtTime(0.001, when + 0.12);
+-    o.connect(g);
+-    g.connect(bus);
+-    o.start(when);
+-    o.stop(when + 0.15);
+-  }
++export function playNote(midi: number, opts: VoiceOpts = {}) {
++  const ac = getCtx();
++  if (!ac || !master) return;
++  const {
++    duration = 1.7,
++    gain = 0.42,
++    when = 0,
++    bright = 1,
++  } = opts;
++  const t0 = ac.currentTime + when;
++  const f = midiToFreq(midi);
++
++  const env = ac.createGain();
++  env.gain.setValueAtTime(0.0001, t0);
++  env.gain.exponentialRampToValueAtTime(gain, t0 + 0.006);
++  // piano-like decay: fast initial drop, then a long tail
++  env.gain.exponentialRampToValueAtTime(gain * 0.32, t0 + 0.35);
++  env.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
++
++  const lp = ac.createBiquadFilter();
++  lp.type = "lowpass";
++  const cutoff = Math.min(12000, 1400 + f * 6 * bright);
++  lp.frequency.setValueAtTime(cutoff, t0);
++  lp.frequency.exponentialRampToValueAtTime(Math.max(700, cutoff * 0.35), t0 + duration);
++
++  env.connect(lp);
++  lp.connect(master);
++
++  const B = 0.00035; // inharmonicity of a real string
++  const partials = Math.min(7, Math.max(3, Math.round(9000 / f)));
++  for (let n = 1; n <= partials; n++) {
++    const osc = ac.createOscillator();
++    osc.type = "sine";
++    osc.frequency.value = f * n * Math.sqrt(1 + B * n * n);
++    const amp = gain / Math.pow(n, 1.45) * (n % 2 === 1 ? 1 : 0.72);
++    const g = ac.createGain();
++    g.gain.setValueAtTime(0, t0);
++    // higher partials die away faster, like a felt hammer striking string
++    const partialLife = duration / (1 + (n - 1) * 0.55);
++    g.gain.linearRampToValueAtTime(amp, t0 + 0.004);
++    g.gain.exponentialRampToValueAtTime(0.0001, t0 + Math.max(0.18, partialLife));
++    osc.connect(g);
++    g.connect(env);
++    osc.start(t0);
++    osc.stop(t0 + duration + 0.05);
++  }
++
++  // hammer transient
++  const noiseLen = Math.floor(ac.sampleRate * 0.012);
++  const buf = ac.createBuffer(1, noiseLen, ac.sampleRate);
++  const data = buf.getChannelData(0);
++  for (let i = 0; i < noiseLen; i++) {
++    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / noiseLen, 2.5);
++  }
++  const src = ac.createBufferSource();
++  src.buffer = buf;
++  const ng = ac.createGain();
++  ng.gain.value = 0.05 * gain;
++  const hp = ac.createBiquadFilter();
++  hp.type = "bandpass";
++  hp.frequency.value = Math.min(9000, f * 3);
++  hp.Q.value = 0.8;
++  src.connect(hp);
++  hp.connect(ng);
++  ng.connect(master);
++  src.start(t0);
++}
+ 
+-  /** Immediate note (keyboard / MIDI feedback). Returns release function. */
+-  noteOn(midi: number, vel = 0.8): () => void {
+-    const bus = this.bus();
+-    if (!bus || !this.ctx) return () => {};
+-    const ctx = this.ctx;
+-    this.note(bus, midi, ctx.currentTime, 30, vel);
+-    // note() schedules the release at +30s; allow early release by fading bus
+-    return () => {
+-      bus.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
+-      setTimeout(() => {
+-        try {
+-          bus.disconnect();
+-        } catch {}
+-        this.buses.delete(bus);
+-      }, 1200);
+-    };
+-  }
++export function playChord(midis: number[], opts: VoiceOpts = {}) {
++  midis.forEach((m, i) => playNote(m, { ...opts, when: (opts.when ?? 0) + i * 0.012 }));
++}
+ 
+-  play(events: PlayEvent[]): number {
+-    const bus = this.bus();
+-    if (!bus || !this.ctx) return 0;
+-    const start = this.ctx.currentTime + 0.06;
+-    let total = 0;
+-    for (const e of events) {
+-      for (const m of e.midis) {
+-        if (e.kind === "click") this.click(bus, start + e.t, e.v ?? 0.8);
+-        else this.note(bus, m, start + e.t, e.d, e.v ?? 0.8);
+-      }
+-      total = Math.max(total, e.t + e.d);
+-    }
+-    const dur = total + 0.8;
+-    setTimeout(() => {
+-      try {
+-        bus.disconnect();
+-      } catch {}
+-      this.buses.delete(bus);
+-    }, dur * 1000 + 800);
+-    return dur;
+-  }
++/** Sequential phrase; step in seconds. */
++export function playSequence(midis: number[], step = 0.55, opts: VoiceOpts = {}) {
++  midis.forEach((m, i) => playNote(m, { duration: step * 1.6, ...opts, when: (opts.when ?? 0) + i * step }));
++}
+ 
+-  stopAll() {
+-    if (!this.ctx) return;
+-    for (const b of this.buses) {
+-      b.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+-      setTimeout(() => {
+-        try {
+-          b.disconnect();
+-        } catch {}
+-      }, 300);
+-    }
+-    this.buses.clear();
+-  }
++/** The two-note gesture used for interval drills. */
++export function playIntervalPair(a: number, b: number, opts: VoiceOpts = {}) {
++  playNote(a, { duration: 1.5, ...opts });
++  playNote(b, { duration: 1.8, ...opts, when: (opts.when ?? 0) + 0.75 });
+ }
+ 
+-export const piano = new PianoEngine();
++export function unlockAudio() {
++  getCtx();
++}
+Only in incoming3/a/src/lib: coach.ts
+Only in incoming3/a/src/lib: content.ts
+Only in incoming3/b/src/lib: engine.ts
+Only in incoming3/a/src/lib: glyphs.ts
+diff -ru incoming3/a/src/lib/i18n.ts incoming3/b/src/lib/i18n.ts
+--- incoming3/a/src/lib/i18n.ts	2026-12-07 03:32:00.000000000 +0000
++++ incoming3/b/src/lib/i18n.ts	2026-12-07 05:05:12.000000000 +0000
+@@ -1,507 +1,522 @@
+-import type { Lang } from "./music";
++/* Bilingual copy — Persian is the source of truth, English mirrors it exactly. */
+ 
+-const en: Record<string, string> = {
+-  "app.name": "Piano Academy",
+-  "app.tag": "Ear Training • Sight Reading • Piano Skills",
+-  "nav.home": "Home",
+-  "nav.ear": "Ear Training",
+-  "nav.reading": "Sight Reading",
+-  "nav.piano": "Piano Practice",
+-  "nav.exams": "Exams",
+-  "nav.progress": "Progress",
+-  "nav.courses": "Courses",
+-  "nav.settings": "Settings",
+-  "nav.profile": "Profile",
+-  "nav.menu": "Menu",
+-  "common.start": "Start",
+-  "common.next": "Next",
+-  "common.back": "Back",
+-  "common.finish": "Finish",
+-  "common.again": "Practice again",
+-  "common.save": "Save",
+-  "common.loading": "Loading…",
+-  "common.level": "Level",
+-  "common.auto": "Auto (adaptive)",
+-  "common.questions": "Questions",
+-  "common.question": "Question",
+-  "common.time": "Time",
+-  "common.accuracy": "Accuracy",
+-  "common.avgTime": "Avg. response",
+-  "common.correct": "Correct",
+-  "common.wrong": "Wrong",
+-  "common.replay": "Replay",
+-  "common.playCorrect": "Hear the correct answer",
+-  "common.replays": "replays left",
+-  "common.noData": "No data yet — start practising!",
+-  "common.seconds": "s",
+-  "common.minutes": "min",
+-  "common.open": "Open",
+-  "common.done": "Done",
+-  "common.today": "Today",
+-  "welcome.title": "Welcome to Piano Academy",
+-  "welcome.sub": "Your digital piano coach for ear training and sight reading.",
+-  "welcome.choose": "Choose your language",
+-  "welcome.name": "Your name (optional)",
+-  "welcome.level": "Your current level",
+-  "welcome.go": "Start learning",
+-  "level.beginner": "Beginner",
+-  "level.intermediate": "Intermediate",
+-  "level.advanced": "Advanced",
+-  "level.beginner.d": "Just starting with piano",
+-  "level.intermediate.d": "I read notes slowly",
+-  "level.advanced.d": "I want speed and accuracy",
+-  "home.greet": "Hello",
+-  "home.greetNamed": "Hello, {name}",
+-  "home.daily": "Daily practice",
+-  "home.dailyDesc": "A smart mix that focuses on your weakest skills.",
+-  "home.dailyGoal": "{n} of {goal} questions today",
+-  "home.startDaily": "Start daily practice",
+-  "home.streak": "Day streak",
+-  "home.coach": "Smart coach",
+-  "home.skills": "Your skill levels",
+-  "home.quick": "Quick access",
+-  "home.modes": "Practice with your phone and headphones, or with a real piano via microphone or MIDI.",
+-  "home.recent": "Recent achievements",
+-  "home.noAch": "Earn badges by practising every day.",
+-  "coach.none": "Complete a few exercises and your coach will suggest what to practise next.",
+-  "coach.weak": "Spend more time on {skill} — your accuracy there is {acc}%.",
+-  "coach.slow": "Your answers on {skill} are accurate but slow ({sec}s). Try to react faster.",
+-  "coach.good": "Great work! Your strongest skill is {skill}. Try a harder level or an exam.",
+-  "coach.review": "Review: you keep missing {item}. Try it again today.",
+-  "skill.note": "Note identification",
+-  "skill.interval": "Interval recognition",
+-  "skill.chord": "Chord recognition",
+-  "skill.scale": "Scale recognition",
+-  "skill.melody": "Melody recognition",
+-  "skill.rhythm": "Rhythm recognition",
+-  "skill.treble": "Treble clef reading",
+-  "skill.bass": "Bass clef reading",
+-  "skill.accidentals": "Sharps & flats",
+-  "skill.ledger": "Ledger lines",
+-  "skill.keysig": "Key signatures",
+-  "skill.chordread": "Reading chords",
+-  "skill.grand": "Both hands (grand staff)",
+-  "skill.note.d": "Hear one note and name it. Range grows from C4–G4 to C2–C7.",
+-  "skill.interval.d": "Recognise 2nds to octaves, ascending, descending and harmonic.",
+-  "skill.chord.d": "Major, minor, diminished, augmented and 7th chords.",
+-  "skill.scale.d": "Major, minor and modal scales.",
+-  "skill.melody.d": "Hear a short melody and pick the correct note order.",
+-  "skill.rhythm.d": "Hear a rhythm and choose its notation.",
+-  "skill.treble.d": "Notes on the treble clef — right-hand range.",
+-  "skill.bass.d": "Notes on the bass clef — left-hand range.",
+-  "skill.accidentals.d": "Read notes with sharps and flats.",
+-  "skill.ledger.d": "Notes above and below the staff.",
+-  "skill.keysig.d": "Identify the key from its signature.",
+-  "skill.chordread.d": "Read stacked notes and play or name the chord.",
+-  "skill.grand.d": "Random notes in both clefs — two-handed reading.",
+-  "ear.title": "Ear Training",
+-  "ear.sub": "Train your ear with six independent exercise types.",
+-  "reading.title": "Sight Reading",
+-  "reading.sub": "Progressive note reading: the range grows as you improve.",
+-  "q.note": "Listen. Which note is this?",
+-  "q.interval": "Listen. Which interval is this?",
+-  "q.chord": "Listen. Which chord quality is this?",
+-  "q.scale": "Listen. Which scale is this?",
+-  "q.melody": "Listen. Which melody did you hear?",
+-  "q.rhythm4": "Listen to the rhythm (4/4). Which one is it?",
+-  "q.rhythm3": "Listen to the rhythm (3/4). Which one is it?",
+-  "q.read": "Which note is written on the staff?",
+-  "q.keysig.major": "Which major key has this key signature?",
+-  "q.keysig.minor": "Which minor key has this key signature?",
+-  "q.chordread": "Which chord is written? Name it or play it.",
+-  "q.hiddenNote": "Note names are hidden until you answer — this keeps the test honest.",
+-  "q.pianoHint": "Play the answer on the keyboard (screen, MIDI or microphone).",
+-  "q.chordHint": "Play all notes of the chord.",
+-  "q.method": "Answer with",
+-  "q.method.buttons": "Buttons",
+-  "q.method.piano": "Piano",
+-  "quiz.intro.practice": "Practice mode: you get an explanation after every answer.",
+-  "quiz.intro.exam": "Exam mode: limited replays, explanations appear in the final report.",
+-  "quiz.count": "Number of questions",
+-  "quiz.level": "Difficulty",
+-  "quiz.naming": "Note names",
+-  "quiz.correct": "Correct!",
+-  "quiz.wrong": "Not quite.",
+-  "quiz.timeout": "Time is up.",
+-  "quiz.answerWas": "Correct answer: {a}",
+-  "quiz.yourAnswer": "Your answer: {a}",
+-  "quiz.summary": "Session summary",
+-  "quiz.score": "Score",
+-  "quiz.duration": "Duration",
+-  "quiz.levelUp": "Level up! {skill} is now level {n}.",
+-  "quiz.levelDown": "{skill} moved to level {n} for easier practice.",
+-  "quiz.review": "Mistakes to review",
+-  "quiz.newAch": "New achievement",
+-  "quiz.perfect": "Perfect session!",
+-  "quiz.keepGoing": "Keep going — every session trains your ear.",
+-  "quiz.excellent": "Excellent work!",
+-  "quiz.offline": "Saved offline — will sync when you are back online.",
+-  "naming.solfege": "Do-Re-Mi",
+-  "naming.letters": "C-D-E",
+-  "exams.title": "Exams & Tests",
+-  "exams.sub": "Measure your real level. Note names are never revealed before you answer.",
+-  "exams.quick": "Quick exam",
+-  "exams.quick.d": "10 mixed questions at your current levels.",
+-  "exams.level": "Level exam",
+-  "exams.level.d": "12 questions of rising difficulty to place your level.",
+-  "exams.timed": "Timed exam",
+-  "exams.timed.d": "10 questions, 15 seconds each.",
+-  "exams.history": "Exam history",
+-  "exams.levelResult": "Recommended level: {level}",
+-  "exams.noHistory": "You have not taken any exam yet.",
+-  "progress.title": "Progress report",
+-  "progress.sub": "Built from your real practice data.",
+-  "progress.overall": "Overall accuracy",
+-  "progress.avgTime": "Average response time",
+-  "progress.total": "Answers",
+-  "progress.time": "Practice time",
+-  "progress.retention": "Retention",
+-  "progress.retention.d": "Accuracy on items you practised again at least a day later.",
+-  "progress.weekly": "Last 7 days",
+-  "progress.mastery": "Skill mastery",
+-  "progress.errors": "Frequent mistakes",
+-  "progress.errors.d": "Items you answered wrong most often.",
+-  "progress.achievements": "Achievements",
+-  "progress.sessions": "Recent sessions",
+-  "progress.noErrors": "No repeated mistakes — great!",
+-  "progress.speedAcc": "Speed and accuracy are tracked separately: a fast wrong answer is not progress.",
+-  "progress.level": "Level {n}",
+-  "progress.answers": "answers",
+-  "courses.title": "Courses",
+-  "courses.sub": "Step-by-step curriculum from first notes to advanced reading.",
+-  "courses.lessons": "{done} / {total} lessons",
+-  "courses.practice": "Practise this lesson",
+-  "courses.complete": "Mark as complete",
+-  "courses.completed": "Completed",
+-  "piano.title": "Piano Practice",
+-  "piano.sub": "Free keyboard, played-note detection and piece practice.",
+-  "piano.tab.keys": "Keyboard & detection",
+-  "piano.tab.pieces": "Practise a piece",
+-  "piano.played": "Played note",
+-  "piano.waiting": "Waiting for a note…",
+-  "piano.source": "Input source",
+-  "piano.src.screen": "On-screen keys",
+-  "piano.src.midi": "MIDI (USB / Bluetooth)",
+-  "piano.src.mic": "Microphone",
+-  "piano.status.idle": "Using the on-screen keyboard",
+-  "piano.status.requesting": "Requesting access…",
+-  "piano.status.ready": "Connected",
+-  "piano.status.denied": "Permission denied",
+-  "piano.status.unsupported": "Not supported in this browser",
+-  "piano.status.nodevice": "No MIDI device found — connect your piano",
+-  "piano.devices": "Devices",
+-  "piano.level": "Input level",
+-  "piano.micNote": "Microphone mode detects single notes. For chords and exact timing, use MIDI.",
+-  "piano.showNames": "Show key names",
+-  "piano.sound": "Sound for MIDI input",
+-  "piano.cents": "{c} cents",
+-  "piano.piece": "Piece",
+-  "piano.pieceProgress": "{n} / {total} notes",
+-  "piano.pieceDone": "Well played! You finished the piece.",
+-  "piano.restart": "Restart",
+-  "piano.mistakes": "Wrong notes: {n}",
+-  "piano.hint": "Show next-key hint",
+-  "settings.title": "Settings",
+-  "settings.language": "Language",
+-  "settings.naming": "Note naming",
+-  "settings.theme": "Theme",
+-  "settings.theme.dark": "Navy (dark)",
+-  "settings.theme.light": "Light",
+-  "settings.volume": "Sound volume",
+-  "settings.testSound": "Test sound",
+-  "settings.input": "Default input",
+-  "settings.goal": "Daily goal (questions)",
+-  "settings.reset": "Reset all progress",
+-  "settings.resetConfirm": "Delete all your practice history? This cannot be undone.",
+-  "settings.resetDone": "Progress has been reset.",
+-  "settings.saved": "Saved",
+-  "settings.data": "Data",
+-  "settings.offlineNote": "Your data is stored on this device and synced when online.",
+-  "profile.title": "Profile",
+-  "profile.name": "Name",
+-  "profile.level": "Student level",
+-  "profile.since": "Member since",
+-  "profile.history": "Practice history",
+-  "ach.first_steps": "First steps",
+-  "ach.first_steps.d": "Answer your first question.",
+-  "ach.fifty": "Warm-up",
+-  "ach.fifty.d": "Answer 50 questions.",
+-  "ach.centurion": "Centurion",
+-  "ach.centurion.d": "Answer 100 questions.",
+-  "ach.perfect": "Flawless",
+-  "ach.perfect.d": "Finish a 10+ question session with 100%.",
+-  "ach.sharp_ear": "Sharp ear",
+-  "ach.sharp_ear.d": "90%+ in an ear-training session.",
+-  "ach.reader": "Fluent reader",
+-  "ach.reader.d": "90%+ in a sight-reading session.",
+-  "ach.streak3": "3-day streak",
+-  "ach.streak3.d": "Practise 3 days in a row.",
+-  "ach.streak7": "Weekly habit",
+-  "ach.streak7.d": "Practise 7 days in a row.",
+-  "ach.all_rounder": "All-rounder",
+-  "ach.all_rounder.d": "Practise 6 different skills.",
+-  "ach.exam_ace": "Exam ace",
+-  "ach.exam_ace.d": "Score 90%+ in an exam.",
+-  "ach.student": "Dedicated student",
+-  "ach.student.d": "Complete 3 lessons.",
++const en = {
++  brand: "Piano Academy",
++  tagline: "Ear Training • Sight Reading • Piano Skills",
++  taglineLong:
++    "A digital piano tutor: train your ear, read the staff, and play — with headphones, a microphone, or a MIDI keyboard.",
++  start: "Start training",
++  skip: "Enter",
++  chooseLang: "Language",
++  chooseNote: "Note naming",
++  chooseTheme: "Appearance",
++  fa: "فارسی",
++  en: "English",
++  noteFa: "دو، ر، می …",
++  noteEn: "C, D, E …",
++  navy: "Night lacquer",
++  paper: "Workbook paper",
++  dirNote: "The interface flips direction automatically.",
++
++  nav: {
++    home: "Home",
++    ear: "Ear Training",
++    sight: "Sight Reading",
++    piano: "Piano Studio",
++    exams: "Exams",
++    progress: "Progress",
++    courses: "Courses",
++    settings: "Settings",
++  },
++
++  home: {
++    greeting: "Welcome back",
++    level: "Level",
++    streak: "Day streak",
++    todayGoal: "Today's practice",
++    questionsDone: "questions answered",
++    minutes: "min",
++    mastery: "Skill mastery",
++    masteryNote: "Live from your saved attempts",
++    accuracy: "Accuracy",
++    avgResponse: "Avg. response",
++    totalAttempts: "Attempts",
++    coach: "Coach",
++    coachEmpty: "Answer a few questions and I will write your training plan here.",
++    weakest: "Needs work",
++    strongest: "Strongest",
++    quickDrill: "Quick drill",
++    openReport: "Full report",
++    noData: "No attempts yet today.",
++    best: "Personal best",
++  },
++
++  common: {
++    play: "Play",
++    replay: "Play again",
++    next: "Next",
++    question: "Question",
++    of: "of",
++    correct: "Correct",
++    wrong: "Not quite",
++    explanation: "Why",
++    timeLeft: "Time left",
++    seconds: "s",
++    start: "Start",
++    retry: "Retry",
++    finish: "Finish",
++    score: "Score",
++    saved: "Saved",
++    loading: "Loading…",
++    offline: "Offline — results kept on this device",
++    back: "Back",
++    answer: "Answer",
++    waiting: "Press play to hear the question",
++    noReveal: "The note name stays hidden until you answer.",
++    streak: "streak",
++    answered: "answered",
++    accuracy: "accuracy",
++    ms: "ms",
++    newBest: "New personal best",
++  },
++
++  ear: {
++    title: "Ear Training",
++    caption: "Listen first. Names are hidden until you answer.",
++    kinds: {
++      note: "Note",
++      interval: "Intervals",
++      chord: "Chords",
++      melody: "Melody",
++    },
++    kindHelp: {
++      note: "Hear one piano note and name it.",
++      interval: "Hear two notes and identify the distance between them.",
++      chord: "Hear a chord and identify its quality.",
++      melody: "Hear a short phrase and pick the sequence you heard.",
++    },
++    intervalDirection: { ascending: "Ascending", descending: "Descending", both: "Mixed" },
++    played: "Played once — replay if you need it.",
++    reveal: "Answer revealed",
++    heard: "You heard",
++    yourAnswer: "Your answer",
++    count: "Questions",
++    elapsed: "Elapsed",
++  },
++
++  sight: {
++    title: "Sight Reading",
++    caption: "Read the note, then find it on the keyboard.",
++    clef: "Clef",
++    treble: "G clef",
++    bass: "F clef",
++    grand: "Grand staff",
++    target: "Find this note",
++    byKeyboard: "Answer with the keyboard",
++    byName: "Answer with note names",
++    ledger: "Ledger lines",
++    accidental: "Accidentals",
++    progressive: "Progressive range",
++    rangeNote: "Your note range expands as your accuracy climbs.",
++    correctKey: "Right key",
++  },
++
++  piano: {
++    title: "Piano Studio",
++    caption: "Play along — on screen, through the microphone, or from a MIDI keyboard.",
++    mode: "Connection",
++    mobile: "Mobile only",
++    mobileHelp: "The app plays the notes; you answer on the screen.",
++    mic: "Microphone",
++    micHelp: "Play a note on any real piano and the app listens.",
++    midi: "MIDI",
++    midiHelp: "Direct note data from your digital piano — the most accurate.",
++    listen: "Listening…",
++    detected: "Detected",
++    target: "Play",
++    nothing: "No note yet",
++    permission: "Allow microphone access to analyse your playing.",
++    enableMic: "Enable microphone",
++    enableMidi: "Connect MIDI",
++    noMidi: "No MIDI device found. Connect a keyboard by USB or Bluetooth.",
++    midiOn: "MIDI connected",
++    noteOn: "Note on",
++    latency: "Latency",
++    correctKey: "Correct key",
++    wrongKey: "That key is",
++    calibration: "Calibrating room tone…",
++    micBusy: "Analysing…",
++    octaveHint: "Octave is matched too — play the exact note.",
++    freePlay: "Free play",
++    drill: "Play the shown note",
++  },
++
++  exams: {
++    title: "Exams",
++    caption: "A mixed, timed check across every skill.",
++    quick: "Quick exam",
++    quickHelp: "10 questions, 90 seconds, mixed skills.",
++    level: "Level test",
++    levelHelp: "15 questions that decide your starting level.",
++    start: "Begin exam",
++    remaining: "Remaining",
++    inProgress: "Exam in progress",
++    finished: "Result",
++    pass: "Passed",
++    revisit: "Review the weakest skill",
++    bySkill: "Breakdown",
++    abandon: "Quit exam",
++  },
++
++  progress: {
++    title: "Progress",
++    caption: "Every number below is computed from your saved attempts.",
++    weekly: "Last 7 days",
++    mastery: "Mastery by skill",
++    response: "Response time",
++    errors: "Common mistakes",
++    coachTitle: "Coach suggestion",
++    noData: "No attempts recorded yet.",
++    noDataHelp: "Complete one training round and this report fills itself in.",
++    seed: "Load sample history",
++    seedNote: "Sample rows are clearly labelled and can be cleared.",
++    clear: "Clear my data",
++    attempts: "Attempts",
++    bestDay: "Best day",
++    trend: "Trend",
++    faster: "faster than your average",
++    slower: "slower than your average",
++  },
++
++  courses: {
++    title: "Courses",
++    caption: "Structured paths from first note to repertoire.",
++    lessons: "lessons",
++    begin: "Continue",
++    modules: {
++      beginner: {
++        name: "Beginner",
++        desc: "Keyboard geography, white keys, reading in the G clef.",
++      },
++      intermediate: {
++        name: "Intermediate",
++        desc: "Accidentals, F clef, intervals and chord shapes.",
++      },
++      advanced: {
++        name: "Advanced",
++        desc: "Grand staff, harmonic dictation, speed reading.",
++      },
++    },
++  },
++
++  settings: {
++    title: "Settings",
++    profile: "Profile",
++    name: "Your name",
++    language: "Language",
++    noteSystem: "Note naming",
++    theme: "Appearance",
++    sound: "Volume",
++    midiIn: "MIDI input",
++    on: "On",
++    off: "Off",
++    data: "Data",
++    about: "About",
++    aboutBody:
++      "Piano Academy works fully offline: the training engine, the piano sound and your results live on this device. The internet is only used to sync a profile later.",
++    version: "Prototype build 1.0",
++    saved: "Settings saved",
++  },
++
++  skills: {
++    note: "Note identification",
++    interval: "Interval recognition",
++    chord: "Chord recognition",
++    melody: "Melody",
++    sight: "Sight reading",
++    piano: "Keyboard drills",
++    exam: "Exams",
++  },
++
++  coach: {
++    low: "Accuracy in {skill} is {value}%. I will simplify the questions and narrow the note range until it climbs past 60%.",
++    mid: "{skill} sits at {value}%. Keep the current level — two more rounds should push it into the confident band.",
++    high: "{skill} is at {value}%. Time to raise the difficulty and widen the note range.",
++    stale: "You have not practised {skill} for a few days and accuracy slipped to {value}%. Start with a short review round.",
++    none: "Answer a few questions and I will write your training plan here.",
++  },
+ };
+ 
+-const fa: Record<string, string> = {
+-  "app.name": "آکادمی پیانو",
+-  "app.tag": "تربیت گوش • نت‌خوانی • مهارت پیانو",
+-  "nav.home": "خانه",
+-  "nav.ear": "آموزش شنیداری",
+-  "nav.reading": "نت‌خوانی",
+-  "nav.piano": "تمرین پیانو",
+-  "nav.exams": "آزمون‌ها",
+-  "nav.progress": "پیشرفت",
+-  "nav.courses": "دوره‌ها",
+-  "nav.settings": "تنظیمات",
+-  "nav.profile": "پروفایل",
+-  "nav.menu": "منو",
+-  "common.start": "شروع",
+-  "common.next": "بعدی",
+-  "common.back": "بازگشت",
+-  "common.finish": "پایان",
+-  "common.again": "تمرین دوباره",
+-  "common.save": "ذخیره",
+-  "common.loading": "در حال بارگذاری…",
+-  "common.level": "سطح",
+-  "common.auto": "خودکار (تطبیقی)",
+-  "common.questions": "سؤال‌ها",
+-  "common.question": "سؤال",
+-  "common.time": "زمان",
+-  "common.accuracy": "دقت",
+-  "common.avgTime": "میانگین زمان پاسخ",
+-  "common.correct": "درست",
+-  "common.wrong": "غلط",
+-  "common.replay": "پخش دوباره",
+-  "common.playCorrect": "شنیدن پاسخ درست",
+-  "common.replays": "پخش باقی‌مانده",
+-  "common.noData": "هنوز داده‌ای نیست؛ تمرین را شروع کنید!",
+-  "common.seconds": "ثانیه",
+-  "common.minutes": "دقیقه",
+-  "common.open": "باز کردن",
+-  "common.done": "انجام شد",
+-  "common.today": "امروز",
+-  "welcome.title": "به آکادمی پیانو خوش آمدید",
+-  "welcome.sub": "مربی دیجیتال پیانوی شما برای تربیت گوش و نت‌خوانی.",
+-  "welcome.choose": "زبان خود را انتخاب کنید",
+-  "welcome.name": "نام شما (اختیاری)",
+-  "welcome.level": "سطح فعلی شما",
+-  "welcome.go": "شروع یادگیری",
+-  "level.beginner": "مبتدی",
+-  "level.intermediate": "متوسط",
+-  "level.advanced": "پیشرفته",
+-  "level.beginner.d": "تازه پیانو را شروع کرده‌ام",
+-  "level.intermediate.d": "نت را آهسته می‌خوانم",
+-  "level.advanced.d": "سرعت و دقت بیشتر می‌خواهم",
+-  "home.greet": "سلام",
+-  "home.greetNamed": "سلام {name}",
+-  "home.daily": "تمرین روزانه",
+-  "home.dailyDesc": "ترکیبی هوشمند با تمرکز روی ضعیف‌ترین مهارت‌های شما.",
+-  "home.dailyGoal": "{n} از {goal} سؤال امروز",
+-  "home.startDaily": "شروع تمرین روزانه",
+-  "home.streak": "روز پیاپی",
+-  "home.coach": "مربی هوشمند",
+-  "home.skills": "سطح مهارت‌های شما",
+-  "home.quick": "دسترسی سریع",
+-  "home.modes": "با موبایل و هدفون تمرین کنید، یا با پیانوی واقعی از طریق میکروفون یا MIDI.",
+-  "home.recent": "دستاوردهای اخیر",
+-  "home.noAch": "با تمرین روزانه نشان بگیرید.",
+-  "coach.none": "چند تمرین انجام دهید تا مربی پیشنهاد تمرین بعدی را بدهد.",
+-  "coach.weak": "زمان بیشتری به «{skill}» اختصاص بده؛ دقت تو در آن {acc}٪ است.",
+-  "coach.slow": "پاسخ‌های «{skill}» درست ولی کند است ({sec} ثانیه). سریع‌تر واکنش نشان بده.",
+-  "coach.good": "آفرین! قوی‌ترین مهارت تو «{skill}» است. سطح سخت‌تر یا آزمون را امتحان کن.",
+-  "coach.review": "مرور: مدام «{item}» را اشتباه می‌کنی. امروز دوباره تمرینش کن.",
+-  "skill.note": "تشخیص نت",
+-  "skill.interval": "تشخیص فاصله",
+-  "skill.chord": "تشخیص آکورد",
+-  "skill.scale": "تشخیص گام",
+-  "skill.melody": "تشخیص ملودی",
+-  "skill.rhythm": "تشخیص ریتم",
+-  "skill.treble": "نت‌خوانی کلید سل",
+-  "skill.bass": "نت‌خوانی کلید فا",
+-  "skill.accidentals": "دیز و بمل",
+-  "skill.ledger": "خطوط اضافه",
+-  "skill.keysig": "سرکلیدها",
+-  "skill.chordread": "خواندن آکورد",
+-  "skill.grand": "دو دست (کلید سل و فا)",
+-  "skill.note.d": "یک نت را بشنوید و نامش را بگویید. محدوده از C4–G4 تا C2–C7 گسترش می‌یابد.",
+-  "skill.interval.d": "فاصله‌های دوم تا اکتاو؛ بالارو، پایین‌رو و هم‌زمان.",
+-  "skill.chord.d": "آکوردهای ماژور، مینور، کاسته، افزوده و هفتم.",
+-  "skill.scale.d": "گام‌های ماژور، مینور و مدال.",
+-  "skill.melody.d": "ملودی کوتاه را بشنوید و ترتیب درست نت‌ها را انتخاب کنید.",
+-  "skill.rhythm.d": "یک ریتم را بشنوید و نت‌نویسی آن را انتخاب کنید.",
+-  "skill.treble.d": "نت‌های کلید سل؛ محدوده‌ی دست راست.",
+-  "skill.bass.d": "نت‌های کلید فا؛ محدوده‌ی دست چپ.",
+-  "skill.accidentals.d": "خواندن نت‌های دیزدار و بمل‌دار.",
+-  "skill.ledger.d": "نت‌های بالا و پایین حامل.",
+-  "skill.keysig.d": "تشخیص گام از روی سرکلید.",
+-  "skill.chordread.d": "خواندن نت‌های روی‌هم و اجرا یا نام‌گذاری آکورد.",
+-  "skill.grand.d": "نت‌های تصادفی در هر دو کلید؛ نت‌خوانی دو دست.",
+-  "ear.title": "آموزش شنیداری",
+-  "ear.sub": "گوش خود را با شش نوع تمرین مستقل تربیت کنید.",
+-  "reading.title": "نت‌خوانی",
+-  "reading.sub": "نت‌خوانی پیشرونده: با پیشرفت شما محدوده‌ی نت‌ها گسترده‌تر می‌شود.",
+-  "q.note": "گوش دهید. این کدام نت است؟",
+-  "q.interval": "گوش دهید. این کدام فاصله است؟",
+-  "q.chord": "گوش دهید. این کدام نوع آکورد است؟",
+-  "q.scale": "گوش دهید. این کدام گام است؟",
+-  "q.melody": "گوش دهید. کدام ملودی را شنیدید؟",
+-  "q.rhythm4": "ریتم را بشنوید (۴/۴). کدام است؟",
+-  "q.rhythm3": "ریتم را بشنوید (۳/۴). کدام است؟",
+-  "q.read": "این نت کدام است؟",
+-  "q.keysig.major": "این سرکلید متعلق به کدام گام ماژور است؟",
+-  "q.keysig.minor": "این سرکلید متعلق به کدام گام مینور است؟",
+-  "q.chordread": "این کدام آکورد است؟ نام ببرید یا اجرا کنید.",
+-  "q.hiddenNote": "نام نت‌ها تا پیش از پاسخ پنهان است؛ تا آزمون معتبر بماند.",
+-  "q.pianoHint": "پاسخ را روی کلاویه اجرا کنید (صفحه، MIDI یا میکروفون).",
+-  "q.chordHint": "همه‌ی نت‌های آکورد را اجرا کنید.",
+-  "q.method": "پاسخ با",
+-  "q.method.buttons": "دکمه‌ها",
+-  "q.method.piano": "پیانو",
+-  "quiz.intro.practice": "حالت تمرین: پس از هر پاسخ توضیح آموزشی می‌گیرید.",
+-  "quiz.intro.exam": "حالت آزمون: پخش مجدد محدود است و توضیحات در گزارش پایانی می‌آید.",
+-  "quiz.count": "تعداد سؤال",
+-  "quiz.level": "دشواری",
+-  "quiz.naming": "نام‌گذاری نت‌ها",
+-  "quiz.correct": "درست بود!",
+-  "quiz.wrong": "درست نبود.",
+-  "quiz.timeout": "زمان تمام شد.",
+-  "quiz.answerWas": "پاسخ درست: {a}",
+-  "quiz.yourAnswer": "پاسخ شما: {a}",
+-  "quiz.summary": "خلاصه‌ی جلسه",
+-  "quiz.score": "امتیاز",
+-  "quiz.duration": "مدت",
+-  "quiz.levelUp": "ارتقا! «{skill}» به سطح {n} رسید.",
+-  "quiz.levelDown": "«{skill}» برای تمرین ساده‌تر به سطح {n} آمد.",
+-  "quiz.review": "اشتباهات برای مرور",
+-  "quiz.newAch": "دستاورد جدید",
+-  "quiz.perfect": "جلسه‌ی بی‌نقص!",
+-  "quiz.keepGoing": "ادامه بده؛ هر جلسه گوشت را قوی‌تر می‌کند.",
+-  "quiz.excellent": "عالی بود!",
+-  "quiz.offline": "به‌صورت آفلاین ذخیره شد؛ پس از اتصال همگام می‌شود.",
+-  "naming.solfege": "دو-ر-می",
+-  "naming.letters": "C-D-E",
+-  "exams.title": "آزمون‌ها",
+-  "exams.sub": "سطح واقعی خود را بسنجید. نام نت‌ها پیش از پاسخ هرگز نشان داده نمی‌شود.",
+-  "exams.quick": "آزمون سریع",
+-  "exams.quick.d": "۱۰ سؤال ترکیبی در سطح فعلی شما.",
+-  "exams.level": "آزمون تعیین سطح",
+-  "exams.level.d": "۱۲ سؤال با دشواری فزاینده برای تعیین سطح.",
+-  "exams.timed": "آزمون زمان‌دار",
+-  "exams.timed.d": "۱۰ سؤال، هر کدام ۱۵ ثانیه.",
+-  "exams.history": "تاریخچه‌ی آزمون‌ها",
+-  "exams.levelResult": "سطح پیشنهادی: {level}",
+-  "exams.noHistory": "هنوز آزمونی نداده‌اید.",
+-  "progress.title": "گزارش پیشرفت",
+-  "progress.sub": "ساخته‌شده از داده‌های واقعی تمرین شما.",
+-  "progress.overall": "دقت کلی",
+-  "progress.avgTime": "میانگین زمان پاسخ",
+-  "progress.total": "پاسخ‌ها",
+-  "progress.time": "زمان تمرین",
+-  "progress.retention": "ماندگاری",
+-  "progress.retention.d": "دقت در مواردی که دست‌کم یک روز بعد دوباره تمرین کرده‌اید.",
+-  "progress.weekly": "۷ روز گذشته",
+-  "progress.mastery": "درصد تسلط در مهارت‌ها",
+-  "progress.errors": "اشتباهات تکراری",
+-  "progress.errors.d": "مواردی که بیشتر از همه غلط پاسخ داده‌اید.",
+-  "progress.achievements": "دستاوردها",
+-  "progress.sessions": "جلسه‌های اخیر",
+-  "progress.noErrors": "اشتباه تکراری ندارید؛ عالی!",
+-  "progress.speedAcc": "سرعت و دقت جداگانه سنجیده می‌شوند؛ پاسخ سریع ولی غلط پیشرفت نیست.",
+-  "progress.level": "سطح {n}",
+-  "progress.answers": "پاسخ",
+-  "courses.title": "دوره‌های آموزشی",
+-  "courses.sub": "برنامه‌ی گام‌به‌گام از نخستین نت‌ها تا نت‌خوانی پیشرفته.",
+-  "courses.lessons": "{done} از {total} درس",
+-  "courses.practice": "تمرین این درس",
+-  "courses.complete": "علامت‌گذاری به‌عنوان انجام‌شده",
+-  "courses.completed": "انجام شد",
+-  "piano.title": "تمرین پیانو",
+-  "piano.sub": "کلاویه‌ی آزاد، تشخیص نت اجراشده و تمرین قطعه.",
+-  "piano.tab.keys": "کلاویه و تشخیص نت",
+-  "piano.tab.pieces": "تمرین قطعه",
+-  "piano.played": "نت اجراشده",
+-  "piano.waiting": "منتظر یک نت…",
+-  "piano.source": "منبع ورودی",
+-  "piano.src.screen": "کلاویه‌ی صفحه",
+-  "piano.src.midi": "MIDI (USB / بلوتوث)",
+-  "piano.src.mic": "میکروفون",
+-  "piano.status.idle": "استفاده از کلاویه‌ی صفحه",
+-  "piano.status.requesting": "در حال درخواست دسترسی…",
+-  "piano.status.ready": "متصل",
+-  "piano.status.denied": "مجوز داده نشد",
+-  "piano.status.unsupported": "این مرورگر پشتیبانی نمی‌کند",
+-  "piano.status.nodevice": "دستگاه MIDI پیدا نشد؛ پیانو را وصل کنید",
+-  "piano.devices": "دستگاه‌ها",
+-  "piano.level": "سطح ورودی",
+-  "piano.micNote": "حالت میکروفون نت‌های تکی را تشخیص می‌دهد. برای آکورد و زمان‌بندی دقیق از MIDI استفاده کنید.",
+-  "piano.showNames": "نمایش نام کلاویه‌ها",
+-  "piano.sound": "پخش صدا برای ورودی MIDI",
+-  "piano.cents": "{c} سنت",
+-  "piano.piece": "قطعه",
+-  "piano.pieceProgress": "{n} از {total} نت",
+-  "piano.pieceDone": "عالی نواختید! قطعه تمام شد.",
+-  "piano.restart": "از اول",
+-  "piano.mistakes": "نت‌های اشتباه: {n}",
+-  "piano.hint": "نمایش راهنمای کلاویه‌ی بعدی",
+-  "settings.title": "تنظیمات",
+-  "settings.language": "زبان",
+-  "settings.naming": "نام‌گذاری نت‌ها",
+-  "settings.theme": "تم",
+-  "settings.theme.dark": "سرمه‌ای (تیره)",
+-  "settings.theme.light": "روشن",
+-  "settings.volume": "بلندی صدا",
+-  "settings.testSound": "آزمایش صدا",
+-  "settings.input": "ورودی پیش‌فرض",
+-  "settings.goal": "هدف روزانه (سؤال)",
+-  "settings.reset": "پاک کردن همه‌ی پیشرفت",
+-  "settings.resetConfirm": "کل سابقه‌ی تمرین پاک شود؟ این کار بازگشت‌پذیر نیست.",
+-  "settings.resetDone": "پیشرفت پاک شد.",
+-  "settings.saved": "ذخیره شد",
+-  "settings.data": "داده‌ها",
+-  "settings.offlineNote": "اطلاعات شما روی همین دستگاه ذخیره می‌شود و هنگام اتصال همگام می‌شود.",
+-  "profile.title": "پروفایل",
+-  "profile.name": "نام",
+-  "profile.level": "سطح هنرجو",
+-  "profile.since": "عضویت از",
+-  "profile.history": "سابقه‌ی تمرین",
+-  "ach.first_steps": "نخستین گام",
+-  "ach.first_steps.d": "به اولین سؤال پاسخ دهید.",
+-  "ach.fifty": "گرم‌کردن",
+-  "ach.fifty.d": "به ۵۰ سؤال پاسخ دهید.",
+-  "ach.centurion": "صدتایی",
+-  "ach.centurion.d": "به ۱۰۰ سؤال پاسخ دهید.",
+-  "ach.perfect": "بی‌نقص",
+-  "ach.perfect.d": "یک جلسه‌ی ۱۰ سؤالی یا بیشتر را با ۱۰۰٪ تمام کنید.",
+-  "ach.sharp_ear": "گوش تیز",
+-  "ach.sharp_ear.d": "۹۰٪ یا بیشتر در جلسه‌ی تربیت گوش.",
+-  "ach.reader": "نت‌خوان روان",
+-  "ach.reader.d": "۹۰٪ یا بیشتر در جلسه‌ی نت‌خوانی.",
+-  "ach.streak3": "۳ روز پیاپی",
+-  "ach.streak3.d": "۳ روز پشت‌سرهم تمرین کنید.",
+-  "ach.streak7": "عادت هفتگی",
+-  "ach.streak7.d": "۷ روز پشت‌سرهم تمرین کنید.",
+-  "ach.all_rounder": "همه‌فن‌حریف",
+-  "ach.all_rounder.d": "۶ مهارت مختلف را تمرین کنید.",
+-  "ach.exam_ace": "ستاره‌ی آزمون",
+-  "ach.exam_ace.d": "در یک آزمون ۹۰٪ یا بیشتر بگیرید.",
+-  "ach.student": "هنرجوی پیگیر",
+-  "ach.student.d": "۳ درس را کامل کنید.",
++export type Dict = typeof en;
++
++const fa: Dict = {
++  brand: "آکادمی پیانو",
++  tagline: "تربیت گوش • نت‌خوانی • مهارت پیانو",
++  taglineLong:
++    "مربی دیجیتال پیانو: گوش تربیت کن، نت بخوان و بنواز — با هدفون، میکروفون یا کیبورد MIDI.",
++  start: "شروع تمرین",
++  skip: "ورود",
++  chooseLang: "زبان",
++  chooseNote: "نام‌گذاری نت",
++  chooseTheme: "ظاهر",
++  fa: "فارسی",
++  en: "English",
++  noteFa: "دو، ر، می …",
++  noteEn: "C، D، E …",
++  navy: "لاک شب",
++  paper: "کاغذ کارگاه",
++  dirNote: "جهت رابط کاربری به‌صورت خودکار تغییر می‌کند.",
++
++  nav: {
++    home: "خانه",
++    ear: "آموزش شنیداری",
++    sight: "نت‌خوانی",
++    piano: "تمرین پیانو",
++    exams: "آزمون‌ها",
++    progress: "گزارش پیشرفت",
++    courses: "دوره‌ها",
++    settings: "تنظیمات",
++  },
++
++  home: {
++    greeting: "خوش آمدی",
++    level: "سطح",
++    streak: "روز پیاپی",
++    todayGoal: "تمرین امروز",
++    questionsDone: "سؤال پاسخ‌داده‌شده",
++    minutes: "دقیقه",
++    mastery: "تسلط مهارت‌ها",
++    masteryNote: "از روی پاسخ‌های ذخیره‌شده",
++    accuracy: "دقت",
++    avgResponse: "میانگین پاسخ",
++    totalAttempts: "تعداد پاسخ",
++    coach: "مربی هوشمند",
++    coachEmpty: "چند سؤال پاسخ دهید تا برنامهٔ تمرینتان را همین‌جا بنویسم.",
++    weakest: "نیازمند تمرین",
++    strongest: "قوی‌ترین",
++    quickDrill: "تمرین سریع",
++    openReport: "گزارش کامل",
++    noData: "امروز پاسخی ثبت نشده است.",
++    best: "بهترین رکورد",
++  },
++
++  common: {
++    play: "پخش صدا",
++    replay: "پخش دوباره",
++    next: "بعدی",
++    question: "سؤال",
++    of: "از",
++    correct: "درست",
++    wrong: "درست نیست",
++    explanation: "چرا",
++    timeLeft: "زمان باقی‌مانده",
++    seconds: "ثانیه",
++    start: "شروع",
++    retry: "تلاش دوباره",
++    finish: "پایان",
++    score: "نمره",
++    saved: "ذخیره شد",
++    loading: "در حال بارگذاری…",
++    offline: "آفلاین — نتایج روی همین دستگاه می‌ماند",
++    back: "بازگشت",
++    answer: "پاسخ",
++    waiting: "برای شنیدن سؤال، پخش را بزنید",
++    noReveal: "نام نت تا پاسخ شما پنهان می‌ماند.",
++    streak: "پیاپی",
++    answered: "پاسخ",
++    accuracy: "دقت",
++    ms: "میلی‌ثانیه",
++    newBest: "رکورد تازه",
++  },
++
++  ear: {
++    title: "آموزش شنیداری",
++    caption: "اول گوش بده. نام نت تا پاسخ شما پنهان می‌ماند.",
++    kinds: {
++      note: "تشخیص نت",
++      interval: "تشخیص فاصله",
++      chord: "تشخیص آکورد",
++      melody: "تشخیص ملودی",
++    },
++    kindHelp: {
++      note: "یک نت پیانو بشنو و نامش را انتخاب کن.",
++      interval: "دو نت بشنو و فاصلهٔ میانشان را تشخیص بده.",
++      chord: "یک آکورد بشنو و نوع آن را تشخیص بده.",
++      melody: "یک عبارت کوتاه بشنو و ترتیب درست را انتخاب کن.",
++    },
++    intervalDirection: { ascending: "صعودی", descending: "نزولی", both: "ترکیبی" },
++    played: "یک بار پخش شد — در صورت نیاز دوباره بزنید.",
++    reveal: "پاسخ آشکار شد",
++    heard: "شنیدید",
++    yourAnswer: "پاسخ شما",
++    count: "سؤال‌ها",
++    elapsed: "زمان",
++  },
++
++  sight: {
++    title: "نت‌خوانی",
++    caption: "نت را بخوان، بعد روی کیبورد پیداش کن.",
++    clef: "سرکلید",
++    treble: "کلید سل",
++    bass: "کلید فا",
++    grand: "دو دست",
++    target: "این نت را پیدا کن",
++    byKeyboard: "پاسخ با کیبورد",
++    byName: "پاسخ با نام نت",
++    ledger: "خطوط اضافه",
++    accidental: "کلیدهای حامل",
++    progressive: "محدودهٔ پیشرونده",
++    rangeNote: "با بالا رفتن دقت، محدودهٔ نت‌ها باز می‌شود.",
++    correctKey: "کلید درست",
++  },
++
++  piano: {
++    title: "تمرین پیانو",
++    caption: "همراهی کن — روی صفحه، با میکروفون یا از طریق MIDI.",
++    mode: "شیوهٔ اتصال",
++    mobile: "فقط موبایل",
++    mobileHelp: "اپ صدا را پخش می‌کند و شما روی صفحه پاسخ می‌دهید.",
++    mic: "میکروفون",
++    micHelp: "روی پیانوی واقعی بنوازید، اپ گوش می‌دهد.",
++    midi: "MIDI",
++    midiHelp: "دریافت مستقیم نت از پیانوی دیجیتال؛ دقیق‌ترین روش.",
++    listen: "در حال گوش دادن…",
++    detected: "تشخیص داده شد",
++    target: "بنواز",
++    nothing: "هنوز نتی شنیده نشد",
++    permission: "برای تحلیل نوازندگی، اجازهٔ میکروفون لازم است.",
++    enableMic: "فعال‌کردن میکروفون",
++    enableMidi: "اتصال MIDI",
++    noMidi: "دستگاه MIDI پیدا نشد. پیانو را با USB یا بلوتوث وصل کنید.",
++    midiOn: "MIDI وصل شد",
++    noteOn: "فشردن کلید",
++    latency: "تأخیر",
++    correctKey: "کلید درست",
++    wrongKey: "کلید اشتباه، شنیده شد:",
++    calibration: "در حال تنظیم نویز محیط…",
++    micBusy: "در حال تحلیل…",
++    octaveHint: "اکتاو هم کنترل می‌شود — همان نت دقیق را بزنید.",
++    freePlay: "نوازندگی آزاد",
++    drill: "این نت را بنواز",
++  },
++
++  exams: {
++    title: "آزمون‌ها",
++    caption: "یک آزمون ترکیبی و زمان‌دار از همهٔ مهارت‌ها.",
++    quick: "آزمون سریع",
++    quickHelp: "۱۰ سؤال، ۹۰ ثانیه، مهارت‌های ترکیبی.",
++    level: "آزمون سطح",
++    levelHelp: "۱۵ سؤال برای تعیین سطح شروع.",
++    start: "شروع آزمون",
++    remaining: "باقی‌مانده",
++    inProgress: "آزمون در حال برگزاری",
++    finished: "نتیجه",
++    pass: "قبول",
++    revisit: "مرور ضعیف‌ترین مهارت",
++    bySkill: "تفکیک مهارت‌ها",
++    abandon: "انصراف از آزمون",
++  },
++
++  progress: {
++    title: "گزارش پیشرفت",
++    caption: "همهٔ این اعداد از پاسخ‌های ذخیره‌شدهٔ شما محاسبه می‌شود.",
++    weekly: "۷ روز گذشته",
++    mastery: "تسط به تفکیک مهارت",
++    response: "زمان پاسخ",
++    errors: "اشتباه‌های تکراری",
++    coachTitle: "پیشنهاد مربی",
++    noData: "هنوز پاسخی ثبت نشده است.",
++    noDataHelp: "یک دور تمرین کامل کنید تا این گزارش پر شود.",
++    seed: "بارگذاری دادهٔ نمونه",
++    seedNote: "داده‌های نمونه برچسب دارند و قابل پاک‌کردن هستند.",
++    clear: "پاک‌کردن داده‌های من",
++    attempts: "پاسخ‌ها",
++    bestDay: "بهترین روز",
++    trend: "روند",
++    faster: "سریع‌تر از میانگین شما",
++    slower: "کندتر از میانگین شما",
++  },
++
++  courses: {
++    title: "دوره‌ها",
++    caption: "مسیرهای منظم از اولین نت تا اجرای قطعه.",
++    lessons: "درس",
++    begin: "ادامه",
++    modules: {
++      beginner: {
++        name: "مقدماتی",
++        desc: "جغرافیای کلاویه‌ها، نت‌های سفید و نت‌خوانی در کلید سل.",
++      },
++      intermediate: {
++        name: "متوسط",
++        desc: "کلیدهای حامل، کلید فا، فاصله‌ها و شکل آکوردها.",
++      },
++      advanced: {
++        name: "پیشرفته",
++        desc: "دو دست، دیکتهٔ هارمونیک و نت‌خوانی با سرعت.",
++      },
++    },
++  },
++
++  settings: {
++    title: "تنظیمات",
++    profile: "پروفایل",
++    name: "نام شما",
++    language: "زبان",
++    noteSystem: "نام‌گذاری نت",
++    theme: "ظاهر",
++    sound: "بلندی صدا",
++    midiIn: "ورودی MIDI",
++    on: "روشن",
++    off: "خاموش",
++    data: "داده‌ها",
++    about: "درباره",
++    aboutBody:
++      "آکادمی پیانو کاملاً آفلاین کار می‌کند: موتور تمرین، صدای پیانو و نتایج روی همین دستگاه می‌مانند. اینترنت فقط برای همگام‌سازی بعدی پروفایل لازم است.",
++    version: "نسخهٔ آزمایشی ۱.۰",
++    saved: "تنظیمات ذخیره شد",
++  },
++
++  skills: {
++    note: "تشخیص نت",
++    interval: "تشخیص فاصله",
++    chord: "تشخیص آکورد",
++    melody: "تشخیص ملودی",
++    sight: "نت‌خوانی",
++    piano: "تمرین کلاویه",
++    exam: "آزمون",
++  },
++
++  coach: {
++    low: "دقت در {skill} به {value}٪ رسیده. سؤال‌ها را ساده‌تر و محدودهٔ نت‌ها را باریک‌تر می‌کنم تا از ۶۰٪ بگذرد.",
++    mid: "{skill} روی {value}٪ است. همین سطح را ادامه دهید؛ دو دور دیگر به باند اطمینان می‌رسید.",
++    high: "{skill} روی {value}٪ است. وقت بالا بردن دشواری و باز کردن محدودهٔ نت‌هاست.",
++    stale: "چند روزی {skill} تمرین نشده و دقت به {value}٪ رسیده. با یک دور مرور کوتاه شروع کنید.",
++    none: "چند سؤال پاسخ دهید تا برنامهٔ تمرینتان را همین‌جا بنویسم.",
++  },
+ };
+ 
+-export const DICT: Record<Lang, Record<string, string>> = { en, fa };
++export const STR: Record<"fa" | "en", Dict> = { fa, en };
+ 
+-export function translate(lang: Lang, key: string, vars?: Record<string, string | number>) {
+-  let s = DICT[lang][key] ?? DICT.en[key] ?? key;
+-  if (vars) for (const k of Object.keys(vars)) s = s.replaceAll(`{${k}}`, String(vars[k]));
+-  return s;
++export function makeT(lang: "fa" | "en") {
++  const dict = STR[lang];
++  return (path: string, vars?: Record<string, string | number>): string => {
++    const parts = path.split(".");
++    let node: unknown = dict;
++    for (const p of parts) {
++      if (node && typeof node === "object" && p in (node as Record<string, unknown>)) {
++        node = (node as Record<string, unknown>)[p];
++      } else {
++        return path;
++      }
++    }
++    if (typeof node !== "string") return path;
++    if (!vars) return node;
++    return Object.entries(vars).reduce(
++      (acc, [k, v]) => acc.replace(`{${k}}`, String(v)),
++      node,
++    );
++  };
+ }
+ 
+-export function digits(v: string | number, lang: Lang) {
+-  const s = String(v);
+-  if (lang !== "fa") return s;
+-  return s.replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
+-}
++export type T = ReturnType<typeof makeT>;
+diff -ru incoming3/a/src/lib/input.ts incoming3/b/src/lib/input.ts
+--- incoming3/a/src/lib/input.ts	2026-12-07 03:32:00.000000000 +0000
++++ incoming3/b/src/lib/input.ts	2026-12-07 05:05:12.000000000 +0000
+@@ -1,172 +1,146 @@
+-"use client";
+-import { useCallback, useEffect, useRef, useState } from "react";
+-import { freqToMidi } from "./music";
+-import { rms, yin } from "./pitch";
+-
+-export type InputSource = "screen" | "midi" | "mic";
+-export type InputStatus = "idle" | "requesting" | "ready" | "denied" | "unsupported" | "nodevice";
+-
+-export interface InputHandlers {
+-  onNoteOn?: (midi: number, vel: number) => void;
+-  onNoteOff?: (midi: number) => void;
+-}
++/* Live input: microphone pitch detection (autocorrelation) and Web MIDI. */
++
++export type Pitch = { freq: number; midi: number; clarity: number; cents: number };
+ 
+-export interface InputState {
+-  status: InputStatus;
+-  devices: string[];
+-  level: number;
+-  freq: number | null;
+-  cents: number | null;
+-  midi: number | null;
++export function freqToMidi(f: number): number {
++  return 69 + 12 * Math.log2(f / 440);
+ }
+ 
+-/** MIDI (USB / Bluetooth) and microphone note input. "screen" = no hardware. */
+-export function usePianoInput(source: InputSource, handlers: InputHandlers, enabled = true) {
+-  const hRef = useRef(handlers);
+-  useEffect(() => {
+-    hRef.current = handlers;
+-  });
+-  const [state, setState] = useState<InputState>({
+-    status: "idle",
+-    devices: [],
+-    level: 0,
+-    freq: null,
+-    cents: null,
+-    midi: null,
+-  });
+-
+-  const patch = useCallback((p: Partial<InputState>) => setState((s) => ({ ...s, ...p })), []);
+-
+-  // MIDI
+-  useEffect(() => {
+-    if (!enabled || source !== "midi") return;
+-    let cancelled = false;
+-    let access: MIDIAccess | null = null;
+-    const onMsg = (e: MIDIMessageEvent) => {
+-      const data = e.data;
+-      if (!data || data.length < 2) return;
+-      const cmd = data[0] & 0xf0;
+-      const note = data[1];
+-      const vel = data[2] ?? 0;
+-      if (cmd === 0x90 && vel > 0) {
+-        hRef.current.onNoteOn?.(note, vel / 127);
+-        setState((s) => ({ ...s, midi: note }));
+-      } else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) hRef.current.onNoteOff?.(note);
+-    };
+-    const bind = () => {
+-      if (!access) return;
+-      const names: string[] = [];
+-      access.inputs.forEach((inp) => {
+-        inp.onmidimessage = onMsg;
+-        names.push(inp.name || "MIDI");
+-      });
+-      setState((s) => ({ ...s, devices: names, status: names.length ? "ready" : "nodevice" }));
+-    };
+-    if (!navigator.requestMIDIAccess) {
+-      queueMicrotask(() => patch({ status: "unsupported" }));
+-      return;
++/** Normalised autocorrelation (ACF2+) — reliable for single piano notes. */
++export function detectPitch(buf: Float32Array, sampleRate: number): Pitch | null {
++  const SIZE = buf.length;
++  let rms = 0;
++  for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
++  rms = Math.sqrt(rms / SIZE);
++  if (rms < 0.012) return null; // room tone / silence
++
++  let bestOffset = -1;
++  let bestCorrelation = 0;
++  const minLag = Math.floor(sampleRate / 1400); // ~C8 ceiling
++  const maxLag = Math.floor(sampleRate / 60); // ~A0 floor
++
++  const normalize = (lag: number): number => {
++    let c = 0;
++    for (let i = 0; i < SIZE - lag; i++) c += buf[i] * buf[i + lag];
++    let e = 0;
++    for (let i = 0; i < SIZE - lag; i++) e += buf[i] * buf[i] + buf[i + lag] * buf[i + lag];
++    return e > 0 ? (2 * c) / e : 0;
++  };
++
++  for (let lag = minLag; lag <= maxLag; lag++) {
++    const corr = normalize(lag);
++    if (corr > bestCorrelation) {
++      bestCorrelation = corr;
++      bestOffset = lag;
+     }
+-    queueMicrotask(() => patch({ status: "requesting" }));
+-    navigator
+-      .requestMIDIAccess({ sysex: false })
+-      .then((a) => {
+-        if (cancelled) return;
+-        access = a;
+-        a.onstatechange = bind;
+-        bind();
+-      })
+-      .catch(() => !cancelled && patch({ status: "denied" }));
+-    return () => {
+-      cancelled = true;
+-      if (access) {
+-        access.inputs.forEach((i) => (i.onmidimessage = null));
+-        access.onstatechange = null;
+-      }
+-    };
+-  }, [source, enabled, patch]);
++  }
++  if (bestOffset < 0 || bestCorrelation < 0.6) return null;
+ 
+-  // Microphone (monophonic YIN)
+-  useEffect(() => {
+-    if (!enabled || source !== "mic") return;
+-    if (!navigator.mediaDevices?.getUserMedia) {
+-      queueMicrotask(() => patch({ status: "unsupported" }));
+-      return;
+-    }
+-    let cancelled = false;
+-    let stream: MediaStream | null = null;
+-    let ctx: AudioContext | null = null;
+-    let timer: ReturnType<typeof setInterval> | null = null;
+-    queueMicrotask(() => patch({ status: "requesting" }));
+-    navigator.mediaDevices
+-      .getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+-      .then((s) => {
+-        if (cancelled) {
+-          s.getTracks().forEach((t) => t.stop());
+-          return;
+-        }
+-        stream = s;
+-        const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+-        ctx = new AC();
+-        const src = ctx.createMediaStreamSource(s);
+-        const an = ctx.createAnalyser();
+-        an.fftSize = 4096;
+-        src.connect(an);
+-        const buf = new Float32Array(an.fftSize);
+-        patch({ status: "ready", devices: [s.getAudioTracks()[0]?.label || "Microphone"] });
+-        let cur: number | null = null; // currently sounding midi
+-        let cand: number | null = null;
+-        let candCount = 0;
+-        let prevRms = 0;
+-        let silent = 0;
+-        timer = setInterval(() => {
+-          an.getFloatTimeDomainData(buf);
+-          const level = rms(buf);
+-          const attack = level > prevRms * 1.8 && level > 0.03;
+-          prevRms = prevRms * 0.6 + level * 0.4;
+-          if (level < 0.012) {
+-            silent++;
+-            if (silent > 3 && cur !== null) {
+-              hRef.current.onNoteOff?.(cur);
+-              cur = null;
+-              patch({ freq: null, cents: null, midi: null });
+-            }
+-            cand = null;
+-            candCount = 0;
+-            patch({ level });
+-            return;
+-          }
+-          silent = 0;
+-          const r = yin(buf, ctx!.sampleRate);
+-          patch({ level });
+-          if (!r || r.prob < 0.85) return;
+-          const fm = freqToMidi(r.freq);
+-          const m = Math.round(fm);
+-          if (m < 28 || m > 100) return;
+-          if (m === cand) candCount++;
+-          else {
+-            cand = m;
+-            candCount = 1;
+-          }
+-          if (candCount >= 3 && (m !== cur || attack)) {
+-            if (cur !== null && cur !== m) hRef.current.onNoteOff?.(cur);
+-            cur = m;
+-            hRef.current.onNoteOn?.(m, Math.min(1, level * 6));
+-            patch({ freq: r.freq, cents: Math.round((fm - m) * 100), midi: m });
+-          } else if (m === cur) {
+-            patch({ freq: r.freq, cents: Math.round((fm - m) * 100), midi: m });
+-          }
+-        }, 45);
+-      })
+-      .catch(() => !cancelled && patch({ status: "denied" }));
+-    return () => {
+-      cancelled = true;
+-      if (timer) clearInterval(timer);
+-      stream?.getTracks().forEach((t) => t.stop());
+-      void ctx?.close();
+-    };
+-  }, [source, enabled, patch]);
++  // parabolic interpolation for sub-sample accuracy
++  const c0 = normalize(bestOffset - 1);
++  const c1 = normalize(bestOffset);
++  const c2 = normalize(bestOffset + 1);
++  const denom = c0 - 2 * c1 + c2;
++  const shift = denom !== 0 ? (0.5 * (c0 - c2)) / denom : 0;
++  const freq = sampleRate / (bestOffset + shift);
++  if (!isFinite(freq) || freq < 40 || freq > 2200) return null;
++
++  const exact = freqToMidi(freq);
++  const midi = Math.round(exact);
++  return { freq, midi, clarity: bestCorrelation, cents: Math.round((exact - midi) * 100) };
++}
++
++export class MicInput {
++  private stream: MediaStream | null = null;
++  private ac: AudioContext | null = null;
++  private analyser: AnalyserNode | null = null;
++  private buf: Float32Array<ArrayBuffer> = new Float32Array(0);
++  private timer: ReturnType<typeof setInterval> | null = null;
++  running = false;
++
++  async start(onPitch: (p: Pitch | null) => void, intervalMs = 90): Promise<void> {
++    if (this.running) return;
++    if (!navigator.mediaDevices?.getUserMedia) throw new Error("unsupported");
++    this.stream = await navigator.mediaDevices.getUserMedia({
++      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
++    });
++    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
++    this.ac = new AC();
++    const src = this.ac.createMediaStreamSource(this.stream);
++    this.analyser = this.ac.createAnalyser();
++    this.analyser.fftSize = 2048;
++    this.analyser.smoothingTimeConstant = 0;
++    src.connect(this.analyser);
++    this.buf = new Float32Array(this.analyser.fftSize);
++    this.running = true;
++    this.timer = setInterval(() => {
++      if (!this.analyser) return;
++      this.analyser.getFloatTimeDomainData(this.buf);
++      onPitch(detectPitch(this.buf, this.ac?.sampleRate ?? 44100));
++    }, intervalMs);
++  }
++
++  stop() {
++    if (this.timer) clearInterval(this.timer);
++    this.timer = null;
++    this.stream?.getTracks().forEach((t) => t.stop());
++    void this.ac?.close();
++    this.stream = null;
++    this.ac = null;
++    this.analyser = null;
++    this.running = false;
++  }
++}
++
++export type MidiNote = { note: number; velocity: number; channel: number };
+ 
+-  const effective: InputState =
+-    !enabled || source === "screen" ? { ...state, status: "idle", devices: [] } : state;
+-  return effective;
++export class MidiInput {
++  private access: MIDIAccess | null = null;
++  private handler: ((n: MidiNote) => void) | null = null;
++
++  async connect(onNote: (n: MidiNote) => void): Promise<string[]> {
++    this.handler = onNote;
++    const nav = navigator as Navigator & { requestMIDIAccess?: () => Promise<MIDIAccess> };
++    if (!nav.requestMIDIAccess) throw new Error("unsupported");
++    this.access = await nav.requestMIDIAccess({ sysex: false });
++    const names: string[] = [];
++    const attach = () => {
++      this.detach();
++      this.access?.inputs.forEach((input) => {
++        const fn = (e: Event) => {
++          const me = e as MIDIMessageEvent;
++          const data = me.data;
++          if (!data || data.length < 3) return;
++          const status = data[0] & 0xf0;
++          const channel = (data[0] & 0x0f) + 1;
++          if (status === 0x90 && data[2] > 0) this.handler?.({ note: data[1], velocity: data[2] / 127, channel });
++          else if (status === 0x80 || (status === 0x90 && data[2] === 0))
++            this.handler?.({ note: data[1], velocity: 0, channel });
++        };
++        input.onmidimessage = fn;
++        names.push(input.name ?? "MIDI input");
++      });
++      this.access?.inputs.forEach((input) => {
++        if (input.name) names.push(input.name);
++      });
++    };
++    attach();
++    this.access.onstatechange = () => attach();
++    return [...new Set(names)];
++  }
++
++  private detach() {
++    this.access?.inputs.forEach((input) => {
++      input.onmidimessage = null;
++    });
++  }
++
++  disconnect() {
++    this.detach();
++    this.access?.inputs.forEach((input) => {
++      input.onmidimessage = null;
++    });
++    this.access = null;
++    this.handler = null;
++  }
+ }
+diff -ru incoming3/a/src/lib/music.ts incoming3/b/src/lib/music.ts
+--- incoming3/a/src/lib/music.ts	2026-12-07 03:32:00.000000000 +0000
++++ incoming3/b/src/lib/music.ts	2026-12-07 05:05:12.000000000 +0000
+@@ -1,204 +1,216 @@
+-export type Lang = "fa" | "en";
+-export type NoteNaming = "solfege" | "letters";
+-export interface NameCtx {
+-  lang: Lang;
+-  naming: NoteNaming;
++/* Music theory core: naming, staff geometry, intervals, chords. */
++
++export type NoteSystem = "fa" | "en";
++export type Clef = "treble" | "bass";
++
++export const LETTERS = ["C", "D", "E", "F", "G", "A", "B"];
++export const PERSIAN_LETTERS = ["دو", "ر", "می", "فا", "سل", "لا", "سی"];
++
++export const LETTER_SEMITONE: Record<string, number> = {
++  C: 0,
++  D: 2,
++  E: 4,
++  F: 5,
++  G: 7,
++  A: 9,
++  B: 11,
++};
++
++const SHARP_SPELLING: Record<number, { letter: string; acc: number }> = {
++  0: { letter: "C", acc: 0 },
++  1: { letter: "C", acc: 1 },
++  2: { letter: "D", acc: 0 },
++  3: { letter: "D", acc: 1 },
++  4: { letter: "E", acc: 0 },
++  5: { letter: "F", acc: 0 },
++  6: { letter: "F", acc: 1 },
++  7: { letter: "G", acc: 0 },
++  8: { letter: "G", acc: 1 },
++  9: { letter: "A", acc: 0 },
++  10: { letter: "A", acc: 1 },
++  11: { letter: "B", acc: 0 },
++};
++
++const FLAT_SPELLING: Record<number, { letter: string; acc: number }> = {
++  0: { letter: "C", acc: 0 },
++  1: { letter: "D", acc: -1 },
++  2: { letter: "D", acc: 0 },
++  3: { letter: "E", acc: -1 },
++  4: { letter: "E", acc: 0 },
++  5: { letter: "F", acc: 0 },
++  6: { letter: "G", acc: -1 },
++  7: { letter: "G", acc: 0 },
++  8: { letter: "A", acc: -1 },
++  9: { letter: "A", acc: 0 },
++  10: { letter: "B", acc: -1 },
++  11: { letter: "B", acc: 0 },
++};
++
++export const ACC_SIGN = ["♭", "", "♯"];
++export const ACC_NAME = { fa: ["بمل", "بکار", "دیز"], en: ["flat", "natural", "sharp"] };
++
++export function midiToFreq(midi: number): number {
++  return 440 * Math.pow(2, (midi - 69) / 12);
+ }
+ 
+-export interface Spelled {
+-  l: number; // letter index C=0..B=6
+-  a: number; // accidental -1,0,1
+-  o: number; // octave (scientific)
++export function octaveOf(midi: number): number {
++  return Math.floor(midi / 12) - 1;
+ }
+ 
+-export const LETTER_PC = [0, 2, 4, 5, 7, 9, 11];
+-const LETTERS = ["C", "D", "E", "F", "G", "A", "B"];
+-const SOL_EN = ["Do", "Re", "Mi", "Fa", "Sol", "La", "Si"];
+-const SOL_FA = ["دو", "ر", "می", "فا", "سل", "لا", "سی"];
++export type Spelled = {
++  midi: number;
++  letter: string;
++  acc: number;
++  octave: number;
++  persian: string;
++  id: string;
++};
+ 
+-export function step(s: Spelled) {
+-  return s.o * 7 + s.l;
++export function spell(midi: number, prefer: "sharp" | "flat" = "sharp"): Spelled {
++  const pc = ((midi % 12) + 12) % 12;
++  const table = prefer === "flat" ? FLAT_SPELLING : SHARP_SPELLING;
++  const s = table[pc];
++  // the written octave follows the letter as written, not the sounding pitch class
++  const octave = Math.floor((midi - s.acc) / 12) - 1;
++  const persian = PERSIAN_LETTERS[LETTERS.indexOf(s.letter)];
++  return {
++    midi,
++    letter: s.letter,
++    acc: s.acc,
++    octave,
++    persian,
++    id: `${s.letter}${s.acc === 1 ? "#" : s.acc === -1 ? "b" : ""}`,
++  };
+ }
+-export function spelledToMidi(s: Spelled) {
+-  return (s.o + 1) * 12 + LETTER_PC[s.l] + s.a;
++
++/** Main name shown to the learner (letter or Persian syllable). */
++export function nameOf(midi: number, system: NoteSystem, prefer: "sharp" | "flat" = "sharp"): string {
++  const s = spell(midi, prefer);
++  return system === "fa" ? s.persian : s.letter;
+ }
+-export function midiToSpelled(midi: number, flat = false): Spelled {
+-  const o = Math.floor(midi / 12) - 1;
+-  const pc = ((midi % 12) + 12) % 12;
+-  const nat = LETTER_PC.indexOf(pc);
+-  if (nat >= 0) return { l: nat, a: 0, o };
+-  if (flat) {
+-    const l = LETTER_PC.indexOf(pc + 1);
+-    return { l, a: -1, o };
+-  }
+-  const l = LETTER_PC.indexOf(pc - 1);
+-  return { l, a: 1, o };
+-}
+-export function accSym(a: number) {
+-  return a === 1 ? "♯" : a === -1 ? "♭" : "";
+-}
+-export function letterName(l: number, ctx: NameCtx) {
+-  if (ctx.naming === "letters") return LETTERS[l];
+-  return ctx.lang === "fa" ? SOL_FA[l] : SOL_EN[l];
+-}
+-export function spelledName(s: { l: number; a: number }, ctx: NameCtx) {
+-  return letterName(s.l, ctx) + accSym(s.a);
+-}
+-export function pcName(pc: number, ctx: NameCtx, flat = false) {
+-  const s = midiToSpelled(60 + pc, flat);
+-  return spelledName(s, ctx);
+-}
+-/** For black keys: "C♯/D♭" style, for white: plain. */
+-export function pcBoth(pc: number, ctx: NameCtx) {
+-  if (LETTER_PC.includes(pc)) return pcName(pc, ctx);
+-  return `${pcName(pc, ctx)}/${pcName(pc, ctx, true)}`;
+-}
+-export function midiName(midi: number, ctx: NameCtx, flat = false) {
+-  const s = midiToSpelled(midi, flat);
+-  return `${spelledName(s, ctx)}${s.o}`;
++
++/** Full identifier, e.g. "C♯4" / "دو♯۴". */
++export function fullName(midi: number, system: NoteSystem, prefer: "sharp" | "flat" = "sharp"): string {
++  const s = spell(midi, prefer);
++  const acc = s.acc ? ACC_SIGN[s.acc + 1] : "";
++  const oct = system === "fa" ? faDigits(s.octave) : String(s.octave);
++  return `${system === "fa" ? s.persian : s.letter}${acc}${oct}`;
+ }
+-export function midiFreq(midi: number) {
+-  return 440 * Math.pow(2, (midi - 69) / 12);
++
++export function faDigits(value: string | number): string {
++  const map = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
++  return String(value).replace(/[0-9]/g, (d) => map[Number(d)]);
+ }
+-export function freqToMidi(f: number) {
+-  return 69 + 12 * Math.log2(f / 440);
++
++/* ---------- staff geometry ---------- */
++
++function diatonicIndex(midi: number, prefer: "sharp" | "flat"): number {
++  const s = spell(midi, prefer);
++  return LETTERS.indexOf(s.letter) + 7 * s.octave;
+ }
+-export const isBlack = (midi: number) => [1, 3, 6, 8, 10].includes(((midi % 12) + 12) % 12);
+ 
+-export interface Bi {
+-  fa: string;
+-  en: string;
++/** Half-steps above the bottom staff line. 0 = bottom line, 8 = top line. */
++export function staffPosition(midi: number, clef: Clef, prefer: "sharp" | "flat" = "sharp"): number {
++  const d = diatonicIndex(midi, prefer);
++  if (clef === "treble") return d - (LETTERS.indexOf("E") + 7 * 4); // E4 bottom line
++  return d - (LETTERS.indexOf("G") + 7 * 2); // G2 bottom line
+ }
+-export const pick = (b: Bi, lang: Lang) => b[lang];
+ 
+-// ---------- Definitions ----------
+-export interface IntervalDef {
+-  id: string;
+-  semis: number;
+-  fa: string;
+-  en: string;
+-  song: Bi;
++export const CLEF_RANGE: Record<Clef, { low: number; high: number }> = {
++  treble: { low: 55, high: 79 }, // G3 – B5
++  bass: { low: 36, high: 60 }, // C2 – C4
++};
++
++export function defaultClef(midi: number): Clef {
++  return midi >= 60 ? "treble" : "bass";
+ }
+-export const INTERVALS: IntervalDef[] = [
+-  { id: "m2", semis: 1, fa: "دوم کوچک", en: "Minor 2nd", song: { fa: "تم فیلم «آرواره‌ها»", en: "Theme from Jaws" } },
+-  { id: "M2", semis: 2, fa: "دوم بزرگ", en: "Major 2nd", song: { fa: "آغاز «Happy Birthday»", en: "Start of “Happy Birthday”" } },
+-  { id: "m3", semis: 3, fa: "سوم کوچک", en: "Minor 3rd", song: { fa: "آغاز «Greensleeves»", en: "Start of “Greensleeves”" } },
+-  { id: "M3", semis: 4, fa: "سوم بزرگ", en: "Major 3rd", song: { fa: "آغاز «When the Saints»", en: "Start of “When the Saints”" } },
+-  { id: "P4", semis: 5, fa: "چهارم درست", en: "Perfect 4th", song: { fa: "مارش عروسی", en: "“Here Comes the Bride”" } },
+-  { id: "TT", semis: 6, fa: "تریتون (۴ افزوده)", en: "Tritone", song: { fa: "آغاز «Maria» (وست‌ساید)", en: "“Maria” (West Side Story)" } },
+-  { id: "P5", semis: 7, fa: "پنجم درست", en: "Perfect 5th", song: { fa: "آغاز «Twinkle Twinkle»", en: "Start of “Twinkle Twinkle”" } },
+-  { id: "m6", semis: 8, fa: "ششم کوچک", en: "Minor 6th", song: { fa: "تم «عشق» (Love Story)", en: "“Love Story” theme" } },
+-  { id: "M6", semis: 9, fa: "ششم بزرگ", en: "Major 6th", song: { fa: "آغاز «My Bonnie»", en: "Start of “My Bonnie”" } },
+-  { id: "m7", semis: 10, fa: "هفتم کوچک", en: "Minor 7th", song: { fa: "آغاز «Somewhere»", en: "“Somewhere” (West Side Story)" } },
+-  { id: "M7", semis: 11, fa: "هفتم بزرگ", en: "Major 7th", song: { fa: "آغاز «Take On Me»", en: "Start of “Take On Me”" } },
+-  { id: "P8", semis: 12, fa: "اکتاو", en: "Octave", song: { fa: "آغاز «Somewhere Over the Rainbow»", en: "“Somewhere Over the Rainbow”" } },
+-];
+ 
+-export interface ChordDef {
++/* ---------- intervals ---------- */
++
++export type Interval = {
+   id: string;
++  semi: number;
+   fa: string;
+   en: string;
+   short: string;
+-  tones: number[];
+-  steps: number[]; // letter steps for spelling (0,2,4,6)
+-  tip: Bi;
+-}
+-export const CHORDS: ChordDef[] = [
+-  { id: "maj", fa: "ماژور", en: "Major", short: "", tones: [0, 4, 7], steps: [0, 2, 4], tip: { fa: "صدایی روشن و شاد؛ سوم بزرگ + پنجم درست.", en: "Bright and happy; major 3rd + perfect 5th." } },
+-  { id: "min", fa: "مینور", en: "Minor", short: "m", tones: [0, 3, 7], steps: [0, 2, 4], tip: { fa: "صدایی تیره و غمگین؛ سوم کوچک + پنجم درست.", en: "Dark and sad; minor 3rd + perfect 5th." } },
+-  { id: "dim", fa: "کاسته", en: "Diminished", short: "dim", tones: [0, 3, 6], steps: [0, 2, 4], tip: { fa: "پرتنش و ناپایدار؛ دو سوم کوچک روی هم.", en: "Tense and unstable; two stacked minor 3rds." } },
+-  { id: "aug", fa: "افزوده", en: "Augmented", short: "aug", tones: [0, 4, 8], steps: [0, 2, 4], tip: { fa: "رؤیایی و معلق؛ دو سوم بزرگ روی هم.", en: "Dreamy and suspended; two stacked major 3rds." } },
+-  { id: "dom7", fa: "هفتم دومینانت", en: "Dominant 7th", short: "7", tones: [0, 4, 7, 10], steps: [0, 2, 4, 6], tip: { fa: "بلوزی و پرکشش؛ می‌خواهد به آکورد بعدی حل شود.", en: "Bluesy and pulling; wants to resolve." } },
+-  { id: "maj7", fa: "هفتم ماژور", en: "Major 7th", short: "maj7", tones: [0, 4, 7, 11], steps: [0, 2, 4, 6], tip: { fa: "نرم، ژاپنی‌وار و جاز؛ ماژور با هفتم بزرگ.", en: "Soft and jazzy; major triad + major 7th." } },
+-  { id: "min7", fa: "هفتم مینور", en: "Minor 7th", short: "m7", tones: [0, 3, 7, 10], steps: [0, 2, 4, 6], tip: { fa: "گرم و آرام؛ مینور با هفتم کوچک.", en: "Warm and mellow; minor triad + minor 7th." } },
++  character: { fa: string; en: string };
++};
++
++export const INTERVALS: Interval[] = [
++  { id: "m2", semi: 1, fa: "دوم کوچک", en: "Minor 2nd", short: "m2",
++    character: { fa: "۱ نیم‌پرده — کشش تیز و حل‌شونده، مثل نیم‌پردهٔ بین سی و دو.", en: "1 semitone — tense and resolving, like B to C." } },
++  { id: "M2", semi: 2, fa: "دوم بزرگ", en: "Major 2nd", short: "M2",
++    character: { fa: "۲ نیم‌پرده — فاصلهٔ گامی، پایهٔ ملودی‌های ساده.", en: "2 semitones — a stepwise distance, the basis of simple melodies." } },
++  { id: "m3", semi: 3, fa: "سوم کوچک", en: "Minor 3rd", short: "m3",
++    character: { fa: "۳ نیم‌پرده — حس غمگین و آرام، رنگ اصلی آکورد مینور.", en: "3 semitones — darker and melancholic: the minor colour." } },
++  { id: "M3", semi: 4, fa: "سوم بزرگ", en: "Major 3rd", short: "M3",
++    character: { fa: "۴ نیم‌پرده — روشن و پایدار، هستهٔ آکورد ماژور.", en: "4 semitones — bright and stable: the core of a major chord." } },
++  { id: "P4", semi: 5, fa: "چهارم درست", en: "Perfect 4th", short: "P4",
++    character: { fa: "۵ نیم‌پرده — باز و محکم، صدای «پرسشی» دارد.", en: "5 semitones — open and firm, with a questioning sound." } },
++  { id: "TT", semi: 6, fa: "چهارم افزوده", en: "Tritone", short: "TT",
++    character: { fa: "۶ نیم‌پرده — ناپایدارترین فاصله، دو نت هم‌نام ندارد.", en: "6 semitones — the most unstable interval, historically avoided." } },
++  { id: "P5", semi: 7, fa: "پنجم درست", en: "Perfect 5th", short: "P5",
++    character: { fa: "۷ نیم‌پرده — باز، پایدار و قدرتمند؛ پایهٔ هارمونی.", en: "7 semitones — open, stable and strong: the frame of harmony." } },
++  { id: "m6", semi: 8, fa: "ششم کوچک", en: "Minor 6th", short: "m6",
++    character: { fa: "۸ نیم‌پرده — نرم و کمی غمگین، در گذرهای ملودیک پرکاربرد.", en: "8 semitones — soft and slightly sad, common in melodic leaps." } },
++  { id: "M6", semi: 9, fa: "ششم بزرگ", en: "Major 6th", short: "M6",
++    character: { fa: "۹ نیم‌پرده — گرم و شاد، شبیه سوم بزرگِ باز.", en: "9 semitones — warm and cheerful, like a wide major third." } },
++  { id: "m7", semi: 10, fa: "هفتم کوچک", en: "Minor 7th", short: "m7",
++    character: { fa: "۱۰ نیم‌پرده — کشش قوی برای حل شدن به سمت یکم.", en: "10 semitones — strong pull toward resolution, core of dominant 7ths." } },
++  { id: "M7", semi: 11, fa: "هفتم بزرگ", en: "Major 7th", short: "M7",
++    character: { fa: "۱۱ نیم‌پرده — درخشش روشن و مدرن، لحن جاز.", en: "11 semitones — bright and modern, a jazz colour." } },
++  { id: "P8", semi: 12, fa: "اکتاو", en: "Octave", short: "P8",
++    character: { fa: "۱۲ نیم‌پرده — همان نت در دو اکتاو بالاتر، کاملاً پایدار.", en: "12 semitones — the same note an octave higher, perfectly stable." } },
+ ];
+ 
+-export interface ScaleDef {
++export const INTERVAL_BY_ID: Record<string, Interval> = Object.fromEntries(
++  INTERVALS.map((i) => [i.id, i]),
++);
++
++/* ---------- chords ---------- */
++
++export type ChordQuality = {
+   id: string;
+   fa: string;
+   en: string;
+-  notes: number[];
+-  tip: Bi;
+-}
+-export const SCALES: ScaleDef[] = [
+-  { id: "major", fa: "ماژور", en: "Major", notes: [0, 2, 4, 5, 7, 9, 11, 12], tip: { fa: "الگو: تن تن نیم تن تن تن نیم.", en: "Pattern: W W H W W W H." } },
+-  { id: "minor", fa: "مینور طبیعی", en: "Natural minor", notes: [0, 2, 3, 5, 7, 8, 10, 12], tip: { fa: "الگو: تن نیم تن تن نیم تن تن؛ سوم، ششم و هفتم کوچک.", en: "Pattern: W H W W H W W; lowered 3rd, 6th, 7th." } },
+-  { id: "harmonic", fa: "مینور هارمونیک", en: "Harmonic minor", notes: [0, 2, 3, 5, 7, 8, 11, 12], tip: { fa: "فاصله‌ی ۱.۵ تنی بین درجه‌ی ششم و هفتم شنیده می‌شود.", en: "Listen for the 1½-step leap between degrees 6 and 7." } },
+-  { id: "melodic", fa: "مینور ملودیک", en: "Melodic minor", notes: [0, 2, 3, 5, 7, 9, 11, 12], tip: { fa: "مینور با ششم و هفتم بزرگ در مسیر صعودی.", en: "Minor with raised 6th and 7th ascending." } },
+-  { id: "dorian", fa: "دورین", en: "Dorian", notes: [0, 2, 3, 5, 7, 9, 10, 12], tip: { fa: "مینور با درجه‌ی ششم بزرگ؛ حال‌وهوای جاز و فولک.", en: "Minor with a major 6th; jazzy/folk colour." } },
+-  { id: "mixolydian", fa: "میکسولیدین", en: "Mixolydian", notes: [0, 2, 4, 5, 7, 9, 10, 12], tip: { fa: "ماژور با هفتم کوچک؛ حال‌وهوای راک و بلوز.", en: "Major with a minor 7th; rock/blues colour." } },
+-  { id: "pentatonic", fa: "پنتاتونیک ماژور", en: "Major pentatonic", notes: [0, 2, 4, 7, 9, 12], tip: { fa: "فقط ۵ نت؛ بدون نیم‌پرده، بسیار گوش‌نواز.", en: "Only 5 notes; no half steps, very open." } },
+-  { id: "blues", fa: "بلوز", en: "Blues", notes: [0, 3, 5, 6, 7, 10, 12], tip: { fa: "پنتاتونیک مینور با «نت بلو» (پنجم کاسته).", en: "Minor pentatonic plus the “blue note” (♭5)." } },
+-  { id: "phrygian", fa: "فریجین", en: "Phrygian", notes: [0, 1, 3, 5, 7, 8, 10, 12], tip: { fa: "مینور با دوم کوچک؛ حس اسپانیایی.", en: "Minor with a ♭2; Spanish flavour." } },
+-  { id: "lydian", fa: "لیدین", en: "Lydian", notes: [0, 2, 4, 6, 7, 9, 11, 12], tip: { fa: "ماژور با چهارم افزوده؛ حس رؤیایی.", en: "Major with a ♯4; dreamy, floating." } },
++  semis: number[];
++  formula: { fa: string; en: string };
++  character: { fa: string; en: string };
++};
++
++export const CHORDS: ChordQuality[] = [
++  { id: "maj", fa: "ماژور", en: "Major", semis: [0, 4, 7],
++    formula: { fa: "سوم بزرگ + سوم کوچک", en: "M3 + m3" },
++    character: { fa: "روشن، پایدار و شاد؛ پایهٔ هارمونی کلاسیک.", en: "Bright, stable and happy — the classical foundation." } },
++  { id: "min", fa: "مینور", en: "Minor", semis: [0, 3, 7],
++    formula: { fa: "سوم کوچک + سوم بزرگ", en: "m3 + M3" },
++    character: { fa: "غمگین و آرام؛ سوم کوچک در پایهٔ آکورد.", en: "Sad and calm — the minor third sits at the bottom." } },
++  { id: "dim", fa: "کاسته", en: "Diminished", semis: [0, 3, 6],
++    formula: { fa: "سوم کوچک + سوم کوچک", en: "m3 + m3" },
++    character: { fa: "منقبض و ناپایدار؛ اضطراب زیادی دارد.", en: "Compressed and unstable, full of tension." } },
++  { id: "aug", fa: "افزوده", en: "Augmented", semis: [0, 4, 8],
++    formula: { fa: "سوم بزرگ + سوم بزرگ", en: "M3 + M3" },
++    character: { fa: "باز و معلق؛ انگار هنوز به جایی نرسیده.", en: "Wide and floating, as if it has not landed anywhere." } },
++  { id: "dom7", fa: "هفتم غالب", en: "Dominant 7th", semis: [0, 4, 7, 10],
++    formula: { fa: "ماژور + سوم کوچک", en: "Major triad + m3" },
++    character: { fa: "به شدت می‌خواهد به یکم حل شود؛ قلب موسیقی تنال.", en: "Strongly wants to resolve to the tonic." } },
++  { id: "maj7", fa: "هفتم ماژور", en: "Major 7th", semis: [0, 4, 7, 11],
++    formula: { fa: "ماژور + سوم بزرگ", en: "Major triad + M3" },
++    character: { fa: "روشن و ملایم، لحن رؤیایی و جاز.", en: "Soft and luminous, a dreamy jazz colour." } },
++  { id: "min7", fa: "هفتم مینور", en: "Minor 7th", semis: [0, 3, 7, 10],
++    formula: { fa: "مینور + سوم کوچک", en: "Minor triad + m3" },
++    character: { fa: "نرم و دلنشین، در پاپ و جاز بسیار کاربرد دارد.", en: "Mellow and smooth, common in pop and jazz." } },
+ ];
+ 
+-// Key signatures: fifths -7..7
+-const KEY_MAJOR: Record<number, { l: number; a: number }> = {
+-  0: { l: 0, a: 0 }, 1: { l: 4, a: 0 }, 2: { l: 1, a: 0 }, 3: { l: 5, a: 0 }, 4: { l: 2, a: 0 }, 5: { l: 6, a: 0 }, 6: { l: 3, a: 1 }, 7: { l: 0, a: 1 },
+-  [-1]: { l: 3, a: 0 }, [-2]: { l: 6, a: -1 }, [-3]: { l: 2, a: -1 }, [-4]: { l: 5, a: -1 }, [-5]: { l: 1, a: -1 }, [-6]: { l: 4, a: -1 }, [-7]: { l: 0, a: -1 },
+-};
+-const KEY_MINOR: Record<number, { l: number; a: number }> = {
+-  0: { l: 5, a: 0 }, 1: { l: 2, a: 0 }, 2: { l: 6, a: 0 }, 3: { l: 3, a: 1 }, 4: { l: 0, a: 1 }, 5: { l: 4, a: 1 }, 6: { l: 1, a: 1 }, 7: { l: 5, a: 1 },
+-  [-1]: { l: 1, a: 0 }, [-2]: { l: 4, a: 0 }, [-3]: { l: 0, a: 0 }, [-4]: { l: 3, a: 0 }, [-5]: { l: 6, a: -1 }, [-6]: { l: 2, a: -1 }, [-7]: { l: 5, a: -1 },
+-};
+-export function keyTonic(fifths: number, minor: boolean) {
+-  return (minor ? KEY_MINOR : KEY_MAJOR)[fifths];
+-}
+-const SHARP_ORDER = [3, 0, 4, 1, 5, 2, 6]; // F C G D A E B
+-const FLAT_ORDER = [6, 2, 5, 1, 4, 0, 3]; // B E A D G C F
+-/** staff steps for each accidental in key signature */
+-export function keySigSteps(fifths: number, clef: "treble" | "bass") {
+-  const out: number[] = [];
+-  const n = Math.abs(fifths);
+-  const sharpTop = [38, 35, 39, 36, 33, 37, 34]; // F5 C5 G5 D5 A4 E5 B4
+-  const flatTop = [34, 37, 33, 36, 32, 35, 31]; // B4 E5 A4 D5 G4 C5 F4
+-  for (let i = 0; i < n; i++) {
+-    const s = fifths > 0 ? sharpTop[i] : flatTop[i];
+-    out.push(clef === "treble" ? s : s - 14);
+-  }
+-  void SHARP_ORDER;
+-  void FLAT_ORDER;
+-  return out;
+-}
+-
+-export function spellChord(rootL: number, rootA: number, rootOct: number, def: ChordDef): Spelled[] {
+-  const rootPc = LETTER_PC[rootL] + rootA;
+-  return def.tones.map((semi, i) => {
+-    const st = def.steps[i];
+-    const l = (rootL + st) % 7;
+-    const o = rootOct + Math.floor((rootL + st) / 7);
+-    const target = (rootPc + semi + 120) % 12;
+-    let a = target - LETTER_PC[l];
+-    if (a > 6) a -= 12;
+-    if (a < -6) a += 12;
+-    return { l, a, o };
+-  });
+-}
+-
+-// ---------- Rhythm ----------
+-export const RHYTHM_TOKENS: Record<string, number> = { q: 1, e: 0.5, h: 2, dq: 1.5, qr: 1, hr: 2, er: 0.5 };
+-export interface TokenBi {
+-  fa: string;
+-  en: string;
+-}
++export const CHORD_BY_ID: Record<string, ChordQuality> = Object.fromEntries(
++  CHORDS.map((c) => [c.id, c]),
++);
+ 
+-// ---------- Pieces ----------
+-export interface Piece {
+-  id: string;
+-  title: Bi;
+-  clef: "treble" | "bass";
+-  notes: string[]; // e.g. "E4","F#4","Bb3"
+-}
+-export function parseNote(n: string): Spelled {
+-  const m = /^([A-G])([#b]?)(-?\d)$/.exec(n);
+-  if (!m) throw new Error("bad note " + n);
+-  return { l: LETTERS.indexOf(m[1]), a: m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0, o: parseInt(m[3], 10) };
+-}
+-export const PIECES: Piece[] = [
+-  { id: "ode", title: { fa: "سرود شادی (بتهوون)", en: "Ode to Joy (Beethoven)" }, clef: "treble", notes: ["E4", "E4", "F4", "G4", "G4", "F4", "E4", "D4", "C4", "C4", "D4", "E4", "E4", "D4", "D4"] },
+-  { id: "twinkle", title: { fa: "ستاره‌ی کوچک", en: "Twinkle Twinkle Little Star" }, clef: "treble", notes: ["C4", "C4", "G4", "G4", "A4", "A4", "G4", "F4", "F4", "E4", "E4", "D4", "D4", "C4"] },
+-  { id: "mary", title: { fa: "مری یک بره داشت", en: "Mary Had a Little Lamb" }, clef: "treble", notes: ["E4", "D4", "C4", "D4", "E4", "E4", "E4", "D4", "D4", "D4", "E4", "G4", "G4"] },
+-  { id: "bass1", title: { fa: "تمرین دست چپ", en: "Left-hand warm-up" }, clef: "bass", notes: ["C3", "D3", "E3", "F3", "G3", "F3", "E3", "D3", "C3"] },
+-  { id: "bass2", title: { fa: "آرپژ دست چپ", en: "Left-hand arpeggio" }, clef: "bass", notes: ["C3", "E3", "G3", "C4", "G3", "E3", "C3"] },
+-];
++/* ---------- scales (melody context) ---------- */
++
++export const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
++export const MINOR_SCALE = [0, 2, 3, 5, 7, 8, 10];
++
++export function transpose(midi: number, semi: number): number {
++  return midi + semi;
++}
+Only in incoming3/a/src/lib: pitch.ts
+Only in incoming3/a/src/lib: questions.ts
+Only in incoming3/a/src/lib: server.ts
+Only in incoming3/b/src/lib: store.tsx
+Only in incoming3/a/src/lib: useProgress.ts
+Only in incoming3/b/src/lib: useTrainer.ts
+Only in incoming3/b/src: sections
