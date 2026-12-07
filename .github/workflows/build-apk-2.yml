@@ -35,6 +35,9 @@ jobs:
           curl -sSL -o incoming3/designA.zip "https://drive.google.com/uc?export=download&id=1k3UkocpWnWGu8S09zLeF6JSDjvzkR7Hr"
           curl -sSL -o incoming3/designB.zip "https://drive.google.com/uc?export=download&id=1ko-_mxdk1JG6FzXfp7f2FhmUJCepmIZE"
           sha256sum incoming3/designA.zip incoming3/designB.zip | tee incoming3/zip-hashes.txt
+          file incoming3/designA.zip incoming3/designB.zip
+          unzip -t incoming3/designA.zip > /dev/null || (head -c 400 incoming3/designA.zip; exit 1)
+          unzip -t incoming3/designB.zip > /dev/null || (head -c 400 incoming3/designB.zip; exit 1)
           unzip -q -o incoming3/designA.zip -d incoming3/a
           unzip -q -o incoming3/designB.zip -d incoming3/b
           diff -rq incoming3/a incoming3/b > incoming3/diff-summary.txt || true
