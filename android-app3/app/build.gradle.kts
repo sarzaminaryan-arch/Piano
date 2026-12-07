@@ -16,6 +16,13 @@ android {
         versionName = "1.0.0 (Atelier)"
     }
 
+
+    // aapt2 به‌طور پیش‌فرض پوشه‌های شروع‌شده با «_» (مثل _next) را از بستهٔ APK حذف می‌کند؛
+    // بدون این خط، همهٔ JS/CSS اپ در APK غایب می‌ماند و صفحه سفید می‌شود.
+    androidResources {
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+
     signingConfigs {
         create("piano") {
             storeFile = file(System.getenv("PIANO_KEYSTORE_PATH") ?: "../../release-keystore.jks")
