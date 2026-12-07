@@ -1,0 +1,2 @@
+59baa65f1937663d4b99c4f1373f06520510abeab50581180b1b34e39097f723  dist2/piano-academy-parmis-1.0.0.apk
+00a2954b9dabc91aae73957183392da3466d111fbaba83e495c820a596d8a1cd  dist2/piano-academy-parmis-debug.apk
