@@ -143,22 +143,26 @@ internal class Voice {
     fun nextSample(): Float {
         if (!isActive) return 0f
 
-        // پوش: بالا رفتن در حمله، پایین رفتن بعد از رها شدن.
-        if (envelope < 1f) {
-            envelope += attackStep
-            if (envelope > 1f) envelope = 1f
-        }
+        // پوش: **یا** حمله **یا** رهاسازی — هرگز هم‌زمان.
+        //
+        // باگ واقعی که تست‌ها گرفتند: اگر حمله و رهاسازی هر دو اجرا شوند، بالا رفتن
+        // حمله، کاهش رهاسازی را جبران می‌کند و نت هرگز صفر نمی‌شود (نت ماندگار).
+        // با یک نت کوتاه، پوش هیچ‌وقت به ۱ نمی‌رسد، پس شرط `envelope < 1f` همیشه
+        // درست می‌ماند. حالا وقتی کلید رها شد، حمله کاملاً متوقف می‌شود.
         if (!keyDown) {
             envelope -= releaseStep
             if (envelope <= 0f) {
-                // توجه: envelope و isActive را صفر می‌کنیم ولی «نمونهٔ صفر» برمی‌گردانیم
-                // تا پرش ناگهانی در خروجی نباشد.
+                // پوش به صفر رسید: صدا تمام. «نمونهٔ صفر» برمی‌گردانیم تا پرش نباشد.
                 envelope = 0f
                 isActive = false
                 note = -1
                 for (h in 0 until SynthConfig.HARMONICS) amplitude[h] = 0f
                 return 0f
             }
+        } else if (envelope < 1f) {
+            // حمله فقط وقتی کلید پایین است.
+            envelope += attackStep
+            if (envelope > 1f) envelope = 1f
         }
 
         var sum = 0f

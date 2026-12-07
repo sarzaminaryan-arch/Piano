@@ -397,7 +397,7 @@ class AudioEngine(
 
     /** ducking نداریم: هر نوع از دست دادن فوکوس یعنی «همهٔ نت‌ها خاموش». */
     private fun onFocusChange(event: AudioFocusEvent) {
-        when (AudioFocus.actionFor(event, currentlyPlaying = isRunning && !idle.get())) {
+        when (AudioFocus.actionFor(event)) {
             AudioFocusAction.SILENCE -> {
                 synth?.allNotesOff()
                 log.info(TAG, "Audio focus lost ($event): all notes off")

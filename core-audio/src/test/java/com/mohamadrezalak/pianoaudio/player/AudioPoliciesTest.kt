@@ -3,6 +3,7 @@ package com.mohamadrezalak.pianoaudio.player
 import com.mohamadrezalak.pianoaudio.synth.SynthConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -120,21 +121,31 @@ class AudioPoliciesTest {
     @Test
     fun `losing focus silences everything, even duck`() {
         // ducking نداریم: پیانو با صدای نیمه بی‌معنی است.
-        assertEquals(AudioFocusAction.SILENCE, AudioFocus.actionFor(AudioFocusEvent.LOSS_TRANSIENT_CAN_DUCK, true))
-        assertEquals(AudioFocusAction.SILENCE, AudioFocus.actionFor(AudioFocusEvent.LOSS_TRANSIENT, true))
-        assertEquals(AudioFocusAction.SILENCE, AudioFocus.actionFor(AudioFocusEvent.LOSS, true))
+        assertEquals(AudioFocusAction.SILENCE, AudioFocus.actionFor(AudioFocusEvent.LOSS_TRANSIENT_CAN_DUCK))
+        assertEquals(AudioFocusAction.SILENCE, AudioFocus.actionFor(AudioFocusEvent.LOSS_TRANSIENT))
+        assertEquals(AudioFocusAction.SILENCE, AudioFocus.actionFor(AudioFocusEvent.LOSS))
     }
 
     @Test
-    fun `losing focus is silent action even when nothing plays`() {
-        // عمل «خاموش کن» بی‌ضرر است؛ اجرای آن هیچ هزینه‌ای ندارد و ساده‌تر از شرط‌زدن است.
-        assertEquals(AudioFocusAction.SILENCE, AudioFocus.actionFor(AudioFocusEvent.LOSS, false))
+    fun `silencing does not depend on whether sound is currently audible`() {
+        // عمدی: ممکن است نتی در صف حلقهٔ صدا باشد و هنوز شنیده نشده باشد. اگر تصمیم
+        // به «الان صدا هست؟» وابسته بود، همان نت وسط تماس تلفنی به صدا درمی‌آمد.
+        // پس امضای actionFor هیچ پارامتر وضعیت صدا ندارد و همیشه SILENCE می‌دهد.
+        AudioFocusEvent.entries.forEach { event ->
+            val action = AudioFocus.actionFor(event)
+            if (event == AudioFocusEvent.GAINED) {
+                assertEquals("گرفتن فوکوس نباید صدا بسازد", AudioFocusAction.NONE, action)
+            } else {
+                assertEquals("هر نوع از دست دادن فوکوس یعنی سکوت", AudioFocusAction.SILENCE, action)
+            }
+            // هیچ رویدادی RESUME نمی‌دهد؛ شروع دوباره کار حلقهٔ صدا است، نه فوکوس.
+            assertNotEquals(AudioFocusAction.RESUME, action)
+        }
     }
 
     @Test
     fun `gaining focus alone never starts sound`() {
-        assertEquals(AudioFocusAction.NONE, AudioFocus.actionFor(AudioFocusEvent.GAINED, false))
-        assertEquals(AudioFocusAction.NONE, AudioFocus.actionFor(AudioFocusEvent.GAINED, true))
+        assertEquals(AudioFocusAction.NONE, AudioFocus.actionFor(AudioFocusEvent.GAINED))
         assertTrue(AudioFocus.shouldResumeOnGain())
     }
 

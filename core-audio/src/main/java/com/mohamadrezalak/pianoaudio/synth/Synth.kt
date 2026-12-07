@@ -168,11 +168,15 @@ class Synth(
     private fun startNote(note: Int, velocity: Int) {
         noteOnCount++
         // اگر همان نت دوباره زده شد، نسخهٔ قبلی آزاد می‌شود (نه کشته) تا کلیک ندهد.
-        voices.firstOrNull { it.isActive && it.note == note }?.release()
+        val retriggered = voices.firstOrNull { it.isActive && it.note == note }
+        retriggered?.release()
 
-        // اگر صدا آزاد است استفاده می‌شود؛ وگرنه دزدی — ولی هرگز همان نتی که همین الان
-        // رها کردیم قربانی نمی‌شود، وگرنه نت تازه بی‌صدا می‌ماند.
-        val free = voices.firstOrNull { !it.isActive }
+        // صدای آزاد لازم است — ولی همان نتی که همین حالا رها کردیم حساب نیست، وگرنه
+        // نت تازه بی‌صدا می‌ماند. (باگ واقعی: «نت تکراری دو voice می‌ساخت».)
+        val free = voices.firstOrNull { !it.isActive || it === retriggered }
+        // ترتیب مهم: صدا انتخاب/دزدیده می‌شود، **بعد** شمارنده جلو می‌رود. اگر برعکس
+        // بود، صدای دزدیده‌شده با شمارندهٔ نهایی دوباره start می‌شد و «قدیمی‌ترین»
+        // بودنش از دست می‌رفت.
         val voice = free ?: steal(excluding = note)
         voice.start(
             note = note,

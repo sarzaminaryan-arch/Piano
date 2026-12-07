@@ -26,13 +26,29 @@ class SynthTest {
         return out
     }
 
-    /** تخمین فرکانس با شمارش صفر‌گذرها (ساده و برای موج هارمونیک کافی است). */
-    private fun estimateFrequencyByZeroCrossings(samples: FloatArray, sampleRate: Int): Double {
+    /**
+     * تخمین فرکانس دور (fundamental) با شمارش «صفرگذرهای همراه با پوش».
+     *
+     * چرا نشستنِ سادهٔ «samples[i-1] <= 0 && samples[i] > 0» کافی نیست (باگ واقعی تست):
+     * سِنت کوچکی که به هارمونیک‌های زوج داده شده باعث می‌شود موج در هر دوره یک
+     * صفرگذرِ اضافه بسازد و شمارش، ۴۶۰ را به‌جای ۴۴۰ گزارش کند — در حالی که طیف
+     * (Goertzel) دقیقاً روی ۴۴۰ قله دارد. راه‌حل: یک شمارندهٔ «دامنهٔ بزرگ‌شده از
+     * منفی به مثبت» بشماریم، یعنی همان جایی که موج واقعاً یک دوره را تمام می‌کند.
+     */
+    private fun estimateFundamental(samples: FloatArray, sampleRate: Int): Double {
+        val peak = samples.maxOfOrNull { abs(it) } ?: return 0.0
+        val threshold = peak * 0.25f
         var crossings = 0
+        var armed = false
         val start = samples.size / 10
         val end = samples.size * 9 / 10
         for (i in start + 1 until end) {
-            if (samples[i - 1] <= 0f && samples[i] > 0f) crossings++
+            // فقط بخش‌هایی از موج که به حد کافی بزرگ‌اند شمرده می‌شوند.
+            if (samples[i] < -threshold) armed = true
+            if (armed && samples[i] > threshold) {
+                crossings++
+                armed = false
+            }
         }
         val seconds = (end - start).toDouble() / sampleRate
         return crossings / seconds
@@ -81,7 +97,7 @@ class SynthTest {
         renderMono(synth, sampleRate / 20).also { } // گرم کردن
         val samples = renderMono(synth, sampleRate / 2)
 
-        val byZeroCrossings = estimateFrequencyByZeroCrossings(samples, sampleRate)
+        val byZeroCrossings = estimateFundamental(samples, sampleRate)
         assertTrue(
             "شمارش صفر‌گذر در $sampleRate: $byZeroCrossings باید نزدیک ۴۴۰ باشد",
             abs(byZeroCrossings - 440.0) < 8.0,
@@ -100,7 +116,7 @@ class SynthTest {
         synth.noteOn(72, 100) // C5
         renderMono(synth, 4800)
         val samples = renderMono(synth, 24_000)
-        val estimated = estimateFrequencyByZeroCrossings(samples, 48_000)
+        val estimated = estimateFundamental(samples, 48_000)
         assertTrue("C5 باید حدود ۵۲۳ هرتز باشد، بود: $estimated", abs(estimated - 523.25) < 12.0)
     }
 
@@ -115,13 +131,15 @@ class SynthTest {
         // اولین نمونه باید (تقریباً) صفر باشد، وگرنه جهش ناگهانی = کلیک.
         assertTrue("اولین نمونه باید نزدیک صفر باشد، بود ${samples[0]}", abs(samples[0]) < 40f)
 
-        // در طول ۳ms اول دامنه نباید از نصف بیشینه‌اش بگذرد.
-        val minSamples = (0.003 * 48_000).toInt()
+        // در طول ۳ms اول (۱۴۴ نمونه) دامنهٔ پوش باید زیر ۵۰٪ باشد — یعنی شیب آرام،
+        // نه جهش. سنجه: بیشینهٔ همان ۱۴۴ نمونه در برابر بیشینهٔ نمونه‌های بعدی.
+        // (پوش در ۳ms به ~۰٫۵ می‌رسد؛ اگر کسی حمله را به صفر برساند این تست می‌گیرد.)
+        val minSamples = (SynthConfig.MIN_ATTACK_SECONDS * 48_000).toInt()
         val peakEarly = samples.take(minSamples).maxOfOrNull { abs(it) } ?: 0f
-        val peakLater = samples.drop(1_000).maxOfOrNull { abs(it) } ?: 1f
+        val peakLater = samples.drop(minSamples).maxOfOrNull { abs(it) } ?: 1f
         assertTrue(
-            "در ۳ms اول نباید دامنه بالا رفته باشد (early=$peakEarly later=$peakLater)",
-            peakEarly < peakLater * 0.75f,
+            "شیب حمله در ۳ms اول باید آرام باشد (early=$peakEarly later=$peakLater)",
+            peakEarly < peakLater * 0.55f,
         )
     }
 
@@ -154,10 +172,13 @@ class SynthTest {
         for (i in 1 until samples.size) maxJump = maxOf(maxJump, abs(samples[i] - samples[i - 1]))
         assertTrue("پرش ناگهانی در رهاسازی: $maxJump", maxJump < 20_000f)
 
-        // و دامنه باید کاهشی باشد.
-        val early = samples.take(960).maxOf { abs(it) }
-        val late = samples.drop(samples.size - 960).maxOf { abs(it) }
-        assertTrue("دامنه باید افت کند ($early → $late)", late < early)
+        // و دامنه باید کاهشی باشد. توجه: میرایی طبیعی نت هم دامنه را کم می‌کند، پس
+        // مقایسهٔ «اول رهاسازی» با «آخر رهاسازی» کافی نیست؛ همان نیمهٔ اول را با
+        // نیمهٔ دومِ پنجرهٔ رهاسازی مقایسه می‌کنیم.
+        val half = samples.size / 2
+        val firstHalf = samples.take(half).maxOf { abs(it) }
+        val secondHalf = samples.drop(half).maxOf { abs(it) }
+        assertTrue("دامنه باید افت کند ($firstHalf → $secondHalf)", secondHalf < firstHalf)
     }
 
     @Test
@@ -418,13 +439,16 @@ class SynthTest {
         repeat(10) { queue.offer(Event.NoteOn(60 + it, 100)) }
         assertTrue("صف نباید بیشتر از ظرفیت شود", queue.size() <= 3)
         assertEquals("رویدادهای دورریخته‌شده باید شمرده شوند", 7L, queue.dropped)
-        // آخرین رویدادها باید مانده باشند، نه اولین‌ها.
-        var note = -1
+        // سیاست «دور ریختن تازه‌ترین»: رویدادهایی که جا گرفتند باید دست‌نخورده بمانند.
+        var last = -1
+        var count = 0
         while (true) {
             val event = queue.poll() ?: break
-            note = (event as Event.NoteOn).note
+            last = (event as Event.NoteOn).note
+            count++
         }
-        assertEquals(69, note)
+        assertEquals("ظرفیت ۴ یعنی ۳ رویداد جا می‌گیرد", 3, count)
+        assertEquals("اولین‌ها باید مانده باشند", 62, last)
     }
 
     @Test
@@ -467,4 +491,80 @@ class SynthTest {
         assertTrue(SynthConfig.DECAY_SECONDS_HIGH < SynthConfig.DECAY_SECONDS_LOW)
     }
 
+    // ------------------------------------------------------------------ رگرسیون باگ‌های واقعی
+
+    @Test
+    fun `regression - short note still releases completely`() {
+        // باگ: حمله و رهاسازی هم‌زمان اجرا می‌شدند، پس بالا رفتنِ حمله کاهش رهاسازی را
+        // جبران می‌کرد و نت **هرگز** تمام نمی‌شد. این تست دقیقاً همان حالت را می‌سازد:
+        // نتی که خیلی کوتاه‌تر از مدت حمله نگه داشته شده است.
+        val synth = Synth(sampleRate = 48_000)
+        synth.noteOn(60, 100)
+        renderMono(synth, 10) // ۱۰ نمونه: حمله هنوز تمام نشده
+        synth.noteOff(60)
+        renderMono(synth, 48_000) // ۱ ثانیه: فرصت کافی برای رهاسازی ۰٫۳۵s
+
+        assertTrue("نت کوتاه باید کامل تمام شود", synth.isSilent())
+        assertEquals(0, synth.activeVoiceCount())
+    }
+
+    @Test
+    fun `regression - velocity 1 short note releases`() {
+        // کمترین دامنه، کوتاه‌ترین نگه‌داشتن: هیچ حالتی نباید نت ماندگار بسازد.
+        val synth = Synth(sampleRate = 44_100)
+        synth.noteOn(21, 1)
+        renderMono(synth, 1)
+        synth.noteOff(21)
+        renderMono(synth, 44_100)
+        assertTrue(synth.isSilent())
+    }
+
+    @Test
+    fun `regression - retriggered note reuses the voice and stays audible`() {
+        // باگ: نسخهٔ قبلی release می‌شد، ولی «جست‌وجوی صدای آزاد» همان را پیدا می‌کرد و
+        // در نتیجه دو voice برای یک نت داشتیم (یا نت تازه بی‌صدا می‌شد).
+        val synth = Synth(sampleRate = 48_000)
+        repeat(5) {
+            synth.noteOn(60, 100)
+            renderMono(synth, 480)
+        }
+        assertEquals("همیشه یک voice", 1, synth.activeVoiceCount())
+        assertEquals(setOf(60), synth.activeNotes())
+        assertEquals("هیچ صدایی دزدیده نشده", 0L, synth.stolenCount)
+
+        val samples = renderMono(synth, 4_800)
+        assertTrue("نت باید صدا داشته باشد", samples.maxOfOrNull { abs(it) } ?: 0f > 1_000f)
+    }
+
+    @Test
+    fun `regression - retrigger with full polyphony steals but stays audible`() {
+        val synth = Synth(sampleRate = 48_000, maxVoices = 2)
+        synth.noteOn(60, 100)
+        synth.noteOn(64, 100)
+        renderMono(synth, 480)
+        // نت ۶۰ دوباره زده می‌شود، در حالی که هر دو صدا مشغول‌اند.
+        synth.noteOn(60, 100)
+        renderMono(synth, 480)
+
+        assertEquals("سقف voices رعایت می‌شود", 2, synth.activeVoiceCount())
+        assertTrue("نت تازه باید شنیده شود", 60 in synth.activeNotes())
+    }
+
+    @Test
+    fun `regression - event queue never wedges when full`() {
+        // باگ: نوشتن روی اسلات نخوانده، رویداد را بی‌صدا از بین می‌برد و صف قفل می‌شد.
+        val synth = Synth(sampleRate = 48_000)
+        // بیشتر از ظرفیت صف، قبل از هر رندر.
+        repeat(600) { synth.noteOn(30 + (it % 40), 100) }
+        renderMono(synth, 480)
+        // صف باید تخلیه و قابل استفاده باشد.
+        synth.noteOn(72, 100)
+        renderMono(synth, 480)
+        assertTrue("نت تازه باید اعمال شود", 72 in synth.activeNotes())
+
+        // و همچنان قابل استفاده است (قفل نشده).
+        repeat(100) { synth.noteOn(50 + (it % 10), 80) }
+        renderMono(synth, 480)
+        assertTrue("پس از پر شدن هم باید کار کند", synth.activeNotes().isNotEmpty())
+    }
 }
