@@ -17,9 +17,14 @@
 
 ## ⬇️ دانلود و نصب
 
-- **فایل نصب (APK):** `piano-145B-parmis-1.0.0.apk`
-- لینک دانلود گوگل درایو: _(پس از ساخت، اینجا گذاشته می‌شود)_
-- لینک صفحهٔ انتشار در گیت‌هاب: _(پس از ساخت، اینجا گذاشته می‌شود)_
+- **دانلود از گوگل درایو (فایل APK):**
+  https://drive.google.com/file/d/1e-XhERQsKMerh4wS2KnAlOf4dAxTQGcc/view?usp=drivesdk
+- **پوشهٔ گوگل درایو (APK + راهنمای نصب):**
+  https://drive.google.com/drive/folders/1d7D0kvFuxjbLgiBE8ba5RqNR1chNO72j
+- **راهنمای نصب (متن):** <https://drive.google.com/file/d/16uXR31IF_GgrMmTGbWr3TnwDRXBtsca2/view>
+- **صفحهٔ انتشار گیت‌هاب:** https://github.com/sarzaminaryan-arch/Piano/releases/tag/v1.0.0-145B-parmis
+- فایل نصب: `piano-145B-parmis-1.0.0.apk` (۶٫۴ مگابایت)
+- SHA-256 فایل APK: `a22ca7fb266404bd22d64ac4100b0d2a9fd7de3a369a081acc5ce309f23573ce`
 
 ### چطور روی گوشی نصب کنم؟
 
