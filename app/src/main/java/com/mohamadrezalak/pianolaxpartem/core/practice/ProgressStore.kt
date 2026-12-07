@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.mohamadrezalak.pianolog.DiagnosticsLog
 import java.io.IOException
@@ -43,6 +44,11 @@ class ProgressStore(
 ) {
 
     private val dataStore: DataStore<Preferences> get() = context.progressDataStore
+
+    // کلیدها یک بار ساخته می‌شوند؛ ساختن مکررشان در هر نوشتن هم بی‌دلیل است و هم
+    // بررسی نوع را از چشم دور می‌کند (باگ واقعی: کلید String با مقدار Int).
+    private val keyCompleted = stringPreferencesKey(KEY_COMPLETED)
+    private val keyPracticeDates = stringPreferencesKey(KEY_PRACTICE_DATES)
 
     /** وضعیت پیشرفت برای UI. */
     data class Progress(
@@ -95,7 +101,7 @@ class ProgressStore(
         write { prefs ->
             val current = prefs.toProgress()
             val done = current.completedLessons + lessonId
-            prefs[KEY_COMPLETED] = done.joinToString(",")
+            prefs[keyCompleted] = done.joinToString(",")
             prefs.addPracticeDate(today)
         }
 
@@ -143,15 +149,15 @@ class ProgressStore(
     // ------------------------------------------------------------------ تبدیل
 
     private fun Preferences.toProgress(): Progress {
-        val completed = this[KEY_COMPLETED]
+        val completed = this[keyCompleted]
             ?.split(',')
             ?.mapNotNull { it.trim().toIntOrNull() }
             ?.toSet()
             ?: emptySet()
 
         // ستاره‌ها کلید پویا دارند؛ همهٔ کلیدهای با پیشوند را می‌خوانیم.
-        val stars = asMap()
-            .filterKeys { it.name.startsWith(KEY_STARS_PREFIX) }
+        val stars = asMap().entries
+            .filter { (key, _) -> key.name.startsWith(KEY_STARS_PREFIX) }
             .mapNotNull { (key, value) ->
                 val songId = key.name.removePrefix(KEY_STARS_PREFIX)
                 val count = value as? Int ?: return@mapNotNull null
@@ -159,7 +165,7 @@ class ProgressStore(
             }
             .toMap()
 
-        val dates = this[KEY_PRACTICE_DATES]
+        val dates = this[keyPracticeDates]
             ?.split(',')
             ?.mapNotNull { it.trim().takeIf { d -> d.isNotEmpty() } }
             ?.toSet()
@@ -174,7 +180,7 @@ class ProgressStore(
     }
 
     private fun MutablePreferences.addPracticeDate(today: String) {
-        val existing = this[KEY_PRACTICE_DATES]
+        val existing = this[keyPracticeDates]
             ?.split(',')
             ?.mapNotNull { it.trim().takeIf { d -> d.isNotEmpty() } }
             ?.toMutableSet()
@@ -182,7 +188,7 @@ class ProgressStore(
         existing.add(today)
         // فقط ۶۰ روز آخر نگه داشته می‌شود تا فایل بی‌نهایت رشد نکند.
         val trimmed = existing.sorted().takeLast(MAX_STORED_DATES)
-        this[KEY_PRACTICE_DATES] = trimmed.joinToString(",")
+        this[keyPracticeDates] = trimmed.joinToString(",")
     }
 
     /** خطای آخر ذخیره، برای پیام فارسی پایدار. `null` یعنی سالم. */
