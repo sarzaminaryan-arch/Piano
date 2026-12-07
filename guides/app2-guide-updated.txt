@@ -6,17 +6,17 @@
 ────────────────────────────────
 ۱) فایل نصب
 ────────────────────────────────
-نام فایل: piano-academy-parmis-1.0.0.apk
+نام فایل: piano-academy-parmis-1.0.1.apk
 حجم: ۲٫۴ مگابایت
-نسخه: 1.0.0 (Design B) — versionCode 2
+نسخه: 1.0.1 (Design B) — versionCode 4
 شناسهٔ بسته: com.mohamadrezalak.pianoacademy.parmis
 سازگار با: اندروید ۷ (API 24) و بالاتر — همهٔ گوشی‌ها
 کاملاً آفلاین • بدون تبلیغ • بدون هیچ مجوز اینترنتی
 
-این نسخهٔ اصلاح‌شده است: در بیلد قبلی JS/CSS داخل APK نبود و صفحه سفید می‌شد.
+این نسخه روی نسخهٔ قبلی نصب می‌شود و اطلاعات قبلی پاک نمی‌شود.
 
 لینک دانلود:
-https://drive.google.com/file/d/1G9OKTnvfM5OB-wrEaUCHwARew_qgUepQ/view
+https://drive.google.com/file/d/1udoAiTSV36ZqolNU4TlejgnGa3LGDob_/view
 
 ────────────────────────────────
 ۲) نصب در ۴ قدم
@@ -53,10 +53,17 @@ https://drive.google.com/file/d/1G9OKTnvfM5OB-wrEaUCHwARew_qgUepQ/view
 اثر انگشت SHA-256 گواهی:
 D08F5ADAEE5C7473234472E935C133387A950FA5CCFFFE7D8D0EF91602C33FB9
 SHA-256 فایل APK:
-59baa65f1937663d4b99c4f1373f06520510abeab50581180b1b34e39097f723
+54875dc2919a6167532f12e9c4cd173c839794ce586464c6b8c7a4c4d1cc0fbf
 
 ────────────────────────────────
-۶) مجوزها
+۶) اگر مشکلی دیدید
+────────────────────────────────
+اگر پایین صفحه یک نوار قرمز با یک متن انگلیسی کوتاه ظاهر شد،
+یعنی جاوااسکریپت خطا داده؛ از همان نوار یک عکس بگیرید و بفرستید.
+(اگر چیزی دیده نشد، یعنی همه‌چیز سالم است.)
+
+────────────────────────────────
+۷) مجوزها
 ────────────────────────────────
 • خود اپ: Apache License 2.0 — © 2026 mohamadrezalak
 • Next.js، React، Tailwind CSS: MIT
