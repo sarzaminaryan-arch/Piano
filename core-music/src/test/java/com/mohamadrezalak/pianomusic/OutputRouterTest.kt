@@ -190,7 +190,9 @@ class OutputRouterTest {
         val router = OutputRouter(piano, synth)
         router.setPianoState(connected = true, inputHealthy = true)
 
-        assertTrue(router.setSynthDuplicatesPiano(true))
+        // روشن کردن «هم‌زمان‌پخش» مقصد را عوض نمی‌کند، فقط رفتار نت‌های پیانو را.
+        assertFalse("مقصد نباید عوض شود", router.setSynthDuplicatesPiano(true))
+        assertEquals(OutputTarget.PIANO, router.currentTarget())
         assertTrue("حالا باید روی synth هم پخش شود", router.shouldPlayFor(NoteSource.PIANO))
         assertTrue(router.shouldPlayFor(NoteSource.SCREEN))
 
@@ -259,12 +261,21 @@ class OutputRouterTest {
         router.setPianoState(connected = false, inputHealthy = false)
 
         router.noteOn(60, 100, NoteSource.SCREEN)
-        router.setPianoState(connected = true, inputHealthy = true)
-        router.noteOn(64, 100, NoteSource.SCREEN) // نت دوم، روی پیانو
-        router.noteOff(60, NoteSource.SCREEN) // رها کردن نت اول
+        assertTrue(router.isMirroredOnSynth(60))
 
-        assertTrue("نت روی synth باید رها شود", synth.calls.contains("synth off 60"))
-        assertEquals("و نت دوم روی پیانو رها شود", setOf(64), piano.active)
+        // پیانو وصل می‌شود: نت ۶۰ روی synth «پاک» می‌شود (allNotesOff) — پس رها کردنش
+        // دیگر لازم نیست. نت ۶۴ روی پیانو شروع می‌شود.
+        router.setPianoState(connected = true, inputHealthy = true)
+        assertTrue("مسیر قبلی پاک شد", synth.calls.contains("synth allOff"))
+        assertFalse("و دیگر روی synth روشن نیست", router.isMirroredOnSynth(60))
+
+        router.noteOn(64, 100, NoteSource.SCREEN)
+        router.noteOff(64, NoteSource.SCREEN)
+        // رها کردن نتی که قبلاً پاک شده، نباید پیام اضافه بفرستد.
+        router.noteOff(60, NoteSource.SCREEN)
+
+        assertEquals("پیانو باید allOff + نت ۶۴ را گرفته باشد", 3, piano.calls.size)
+        assertTrue("هیچ نت معلقی نماند", piano.active.isEmpty() && synth.active.isEmpty())
     }
 
     @Test
