@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      هیچ مجوز خطرناکی (اینترنت، حافظه، دوربین، مخاطبین، موقعیت) درخواست نمی‌شود؛
+      اپ کاملاً بدون اینترنت کار می‌کند و هیچ داده‌ای از گوشی خارج نمی‌شود.
+      پشتیبانی از MIDI و USB اجباری نیست تا نصب روی هر گوشی ممکن باشد؛ اپ خودش وضعیت را نشان می‌دهد.
+    -->
+    <uses-feature
+        android:name="android.software.midi"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="false" />
+
+    <application
+        android:name=".PianoApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.PianoLaxpartem">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.PianoLaxpartem">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
