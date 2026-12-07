@@ -13,8 +13,10 @@ import android.os.HandlerThread
 import android.os.Looper
 import com.mohamadrezalak.pianolog.DiagnosticsLog
 import com.mohamadrezalak.pianomidi.ConnectionCoordinator
+import com.mohamadrezalak.pianomidi.InputEchoGuard
 import com.mohamadrezalak.pianomidi.MidiDeviceCandidate
 import com.mohamadrezalak.pianomidi.MidiMessage
+import com.mohamadrezalak.pianomidi.MidiOut
 import com.mohamadrezalak.pianomidi.MidiParser
 import com.mohamadrezalak.pianomidi.MidiStats
 import com.mohamadrezalak.pianomidi.PianoDeviceSelector
@@ -27,9 +29,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-
-/** وضعیت اتصال همان [ConnectionState] خالص در `core-music` است. */
-typealias PianoConnectionState = ConnectionState
 
 /**
  * اتصال به پیانو از راه MIDI روی USB (و بلوتوث).
@@ -63,6 +62,8 @@ class PianoConnectionManager(
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val coordinator = ConnectionCoordinator()
+    /** جلوگیری از ثبت نت‌هایی که خودمان به پیانو فرستادیم. */
+    private val echoGuard = InputEchoGuard()
 
     private val _state = MutableStateFlow(
         ConnectionState(
@@ -81,6 +82,8 @@ class PianoConnectionManager(
     private var openInputPort: MidiInputPort? = null
     private var activeParser: MidiParser? = null
     private var lastScore = 0
+    private var initialScanDone = false
+    private var forceImmediate = false
 
     private val bytesReceived = AtomicLong()
     private val messagesReceived = AtomicLong()
@@ -143,6 +146,8 @@ class PianoConnectionManager(
         val status = _state.value.status
         if (status == ConnectionStatus.CONNECTED || status == ConnectionStatus.CONNECTING) return
         log.info(TAG, "Manual rescan requested")
+        // درخواست دستی کاربر یعنی «همین حالا وصل شو»، نه ۳۰۰ms بعد.
+        forceImmediate = true
         if (!started) start()
         val found = scanExisting()
         if (found == null) {
@@ -162,11 +167,20 @@ class PianoConnectionManager(
             val chosen = PianoDeviceSelector.pickBest(infos.map(::toCandidate))
                 ?: return null
             val info = infos.firstOrNull { it.id == chosen.id } ?: return null
-            val action = coordinator.onDeviceAdded(
-                info.id,
-                PianoDeviceSelector.score(chosen),
-                System.currentTimeMillis(),
-            )
+            // اسکن اولیه (دستگاه از قبل وصل بود) نباید ۳۰۰ms صبر کند.
+            val action = if (forceImmediate) {
+                forceImmediate = false
+                coordinator.onInitialScan(info.id)
+            } else if (!initialScanDone) {
+                initialScanDone = true
+                coordinator.onInitialScan(info.id)
+            } else {
+                coordinator.onDeviceAdded(
+                    info.id,
+                    PianoDeviceSelector.score(chosen),
+                    System.currentTimeMillis(),
+                )
+            }
             when (action) {
                 is ConnectionCoordinator.Action.WaitForStability ->
                     ioHandler.postDelayed({ onStable(info.id) }, action.delayMs)
@@ -261,13 +275,15 @@ class PianoConnectionManager(
 
         openDevice = device
         openPort = port
-        // ورودی (برای روشن‌کردن چراغ کلیدهای پیانو) اگر دستگاه داشته باشد.
+        // ورودی (برای فرستادن نت به پیانو). اگر باز نشود، ورودی MIDI همچنان کار می‌کند؛
+        // شکست این مرحله هرگز اتصال را خراب نمی‌کند.
         openInputPort = try {
             device.openInputPort(0)
         } catch (e: Throwable) {
-            log.warn(TAG, "openInputPort failed: ${e.message}")
+            log.warn(TAG, "openInputPort failed (sending disabled): ${e.message}")
             null
         }
+        _outputAvailable.value = openInputPort != null
 
         coordinator.onConnected(info.id, lastScore, generation)
         _state.value = ConnectionState.connected(deviceName(info))
@@ -275,6 +291,15 @@ class PianoConnectionManager(
     }
 
     private fun buildParser(port: MidiOutputPort): MidiParser = MidiParser { message ->
+        // پژواکِ چیزی که خودمان فرستادیم، ورودی کاربر نیست.
+        if (message is MidiMessage.NoteOn && echoGuard.isEcho(message.note, isOn = true)) {
+            log.debugRateLimited(TAG, "Ignored echoed note-on: ${message.note}")
+            return@MidiParser
+        }
+        if (message is MidiMessage.NoteOff && echoGuard.isEcho(message.note, isOn = false)) {
+            log.debugRateLimited(TAG, "Ignored echoed note-off: ${message.note}")
+            return@MidiParser
+        }
         messagesReceived.incrementAndGet()
         if (message is MidiMessage.NoteOn) noteOnCount.incrementAndGet()
         if (message is MidiMessage.NoteOff) noteOffCount.incrementAndGet()
@@ -375,6 +400,52 @@ class PianoConnectionManager(
         _stats.value = snapshot
     }
 
+    // ------------------------------------------------------------------ MIDI Out
+
+    private val _outputAvailable = MutableStateFlow(false)
+    /** آیا می‌توان به پیانو نت فرستاد (پورت ورودی دستگاه باز است). */
+    val outputAvailable: StateFlow<Boolean> = _outputAvailable.asStateFlow()
+
+    private val _sentMessages = MutableStateFlow(0L)
+    /** تعداد پیام‌هایی که به پیانو فرستاده شده (برای عیب‌یابی). */
+    val sentMessages: StateFlow<Long> = _sentMessages.asStateFlow()
+
+    /**
+     * زدن نت روی پیانو (برای حالت «گوش بده»، هایلایت شنیدنی و تمرین راهنما).
+     * روی ترد IO اجرا می‌شود؛ اگر پورت باز نباشد یا نوشتن خطا بدهد، بی‌صدا رد می‌شود
+     * (فقط لاگ می‌شود) و هیچ‌وقت اپ را نمی‌اندازد.
+     */
+    fun playNoteOn(note: Int, velocity: Int = 100) {
+        echoGuard.remember(note, isOn = true)
+        send(MidiOut.noteOn(note, velocity))
+    }
+
+    fun playNoteOff(note: Int) {
+        echoGuard.remember(note, isOn = false)
+        send(MidiOut.noteOff(note))
+    }
+
+    fun setProgram(program: Int) {
+        send(MidiOut.programChange(program))
+    }
+
+    fun sendAllNotesOff() {
+        MidiOut.panic().forEach(::send)
+    }
+
+    /** ارسال خام؛ فقط برای همین کلاس و تست. */
+    internal fun send(message: ByteArray) {
+        val port = openInputPort ?: return
+        ioHandler.post {
+            try {
+                port.send(message, 0, message.size)
+                _sentMessages.value = _sentMessages.value + 1
+            } catch (e: Throwable) {
+                log.warn(TAG, "Sending MIDI failed: ${e.message}")
+            }
+        }
+    }
+
     /** به‌روزرسانی دستی شمارنده‌ها برای صفحهٔ عیب‌یابی. */
     fun refreshStats() {
         _stats.value = MidiStats(
@@ -415,6 +486,8 @@ class PianoConnectionManager(
             log.warn(TAG, "Closing MIDI input port failed: ${e.message}")
         }
         openInputPort = null
+        _outputAvailable.value = false
+        echoGuard.clear()
         hub.releaseAll(NoteSource.PIANO)
         hub.setSustain(false)
         refreshStats()
@@ -446,6 +519,11 @@ class PianoConnectionManager(
         ioHandler.post {
             if (coordinator.isConnected) {
                 log.info(TAG, "App backgrounded: closing MIDI device")
+                try {
+                    openInputPort?.let { port -> MidiOut.panic().forEach { port.send(it, 0, it.size) } }
+                } catch (e: Throwable) {
+                    log.warn(TAG, "panic on background failed: ${e.message}")
+                }
                 coordinator.onDisconnected()
                 closeCurrent()
                 _state.value = ConnectionState(status = ConnectionStatus.DISCONNECTED)

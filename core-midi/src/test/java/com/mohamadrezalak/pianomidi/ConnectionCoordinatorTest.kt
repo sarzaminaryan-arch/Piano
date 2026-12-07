@@ -16,6 +16,31 @@ class ConnectionCoordinatorTest {
     private fun coordinator() = ConnectionCoordinator(debounceMs = debounce)
 
     @Test
+    fun `initial scan connects immediately without waiting`() {
+        // پیانوی از قبل وصل‌شده نباید ۳۰۰ms صبر کند؛ این کندی محسوس بود.
+        val c = coordinator()
+        val action = c.onInitialScan(deviceId = 2)
+        assertTrue(action is ConnectionCoordinator.Action.ConnectNow)
+        c.onConnected(2, 110, (action as ConnectionCoordinator.Action.ConnectNow).generation)
+        assertEquals(2, c.activeDeviceId)
+    }
+
+    @Test
+    fun `initial scan runs only once`() {
+        val c = coordinator()
+        c.onInitialScan(1)
+        assertEquals(ConnectionCoordinator.Action.None, c.onInitialScan(2))
+    }
+
+    @Test
+    fun `device added after the first scan still goes through debounce`() {
+        val c = coordinator()
+        c.onInitialScan(1)
+        val action = c.onDeviceAdded(2, 90, now = 5_000)
+        assertTrue(action is ConnectionCoordinator.Action.WaitForStability)
+    }
+
+    @Test
     fun `first device waits for the debounce window`() {
         val c = coordinator()
         val action = c.onDeviceAdded(deviceId = 1, score = 110, now = 0L)

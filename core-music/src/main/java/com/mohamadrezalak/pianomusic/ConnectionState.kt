@@ -15,6 +15,7 @@ data class ConnectionState(
     val scanFoundNothing: Boolean = false,
 ) {
     val isConnected: Boolean get() = status == ConnectionStatus.CONNECTED
+    val isUnsupported: Boolean get() = status == ConnectionStatus.UNSUPPORTED
     val isBusy: Boolean
         get() = status == ConnectionStatus.CONNECTED || status == ConnectionStatus.CONNECTING
 

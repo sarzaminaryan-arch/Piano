@@ -23,6 +23,11 @@ package com.mohamadrezalak.pianomidi
  */
 class ConnectionCoordinator(
     private val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
+    /**
+     * آیا در شروع برنامه (اسکن اولیه) دبانس لازم است؟
+     * خیر: دستگاه از قبل وصل است، پس flapping معنا ندارد و صبر کردن فقط اتصال را کند می‌کند.
+     */
+    private val skipDebounceOnFirstScan: Boolean = true,
 ) {
 
     sealed interface Action {
@@ -37,6 +42,7 @@ class ConnectionCoordinator(
     }
 
     private var generation = 0L
+    private var hasScanned = false
     private var pendingDeviceId: Int? = null
     private var pendingSince = 0L
     private var connectedDeviceId: Int? = null
@@ -52,6 +58,17 @@ class ConnectionCoordinator(
      * دستگاهی وصل شد. [score] از [PianoDeviceSelector] می‌آید.
      * اگر از دستگاه فعلی بهتر نباشد و دستگاه فعلی سالم باشد، کاری نمی‌کنیم.
      */
+    /**
+     * اسکن اولیهٔ شروع برنامه: اگر دستگاهی از قبل وصل است، بی‌درنگ وصل می‌شویم.
+     * این از دبانس رد نمی‌شود و یک بار بیش‌تر هم اجرا نمی‌شود.
+     */
+    fun onInitialScan(deviceId: Int): Action {
+        if (hasScanned) return Action.None
+        hasScanned = true
+        pendingDeviceId = null
+        return Action.ConnectNow(deviceId, ++generation)
+    }
+
     fun onDeviceAdded(deviceId: Int, score: Int, now: Long): Action {
         if (connectedDeviceId == deviceId) {
             connectedScore = score

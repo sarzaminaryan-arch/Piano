@@ -33,12 +33,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mohamadrezalak.pianolaxpartem.R
 import com.mohamadrezalak.pianolaxpartem.core.LocalAppContainer
-import com.mohamadrezalak.pianolaxpartem.core.piano.PianoConnectionState
 import com.mohamadrezalak.pianolaxpartem.core.ui.SectionScaffold
 import com.mohamadrezalak.pianolaxpartem.core.ui.piano.labelRes
 import com.mohamadrezalak.pianolaxpartem.core.ui.theme.LocalIsDarkTheme
 import com.mohamadrezalak.pianolaxpartem.core.ui.theme.successColor
 import com.mohamadrezalak.pianolaxpartem.core.util.toFaDigits
+import com.mohamadrezalak.pianomusic.ConnectionState
 import com.mohamadrezalak.pianomusic.ConnectionStatus
 import com.mohamadrezalak.pianomusic.NoteEvent
 import com.mohamadrezalak.pianomusic.NoteNameStyle
@@ -139,7 +139,7 @@ fun PianoScreen(onBack: () -> Unit) {
 
 @Composable
 private fun ConnectionCard(
-    state: PianoConnectionState,
+    state: ConnectionState,
     sustainOn: Boolean,
     onRescan: () -> Unit,
 ) {
