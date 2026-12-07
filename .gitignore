@@ -12,3 +12,8 @@
 *.aab
 
 /dist/
+web-app2/node_modules/
+web-app2/.next/
+web-app2/out/
+android-app2/app/build/
+android-app2/app/src/main/assets/www/
