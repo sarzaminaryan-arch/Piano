@@ -60,7 +60,7 @@ class OutputRouter(
     var lastSwitch: String = "initial"
         private set
 
-    /** نت‌هایی که روی synth روشن شده‌اند و منتظر رها شدن‌اند (حالت هم‌زمان‌پخش). */
+    /** نت‌های منبع پیانو که در حالت هم‌زمان‌پخش روی synth هم روشن شده‌اند. */
     private val synthMirrored = HashSet<Int>()
 
     /** مقصد فعلی. */
@@ -112,27 +112,45 @@ class OutputRouter(
     // ------------------------------------------------------------------ پخش
 
     /**
-     * آیا این نت اصلاً باید از روتر پخش شود؟
+     * آیا این نت باید از روتر **به مقصد فعلی** فرستاده شود؟
      *
-     * نتی که کاربر روی پیانو زده نباید روی synth هم شنیده شود (صدای دوبل).
+     * ⚠️ نکتهٔ مهم (باگ واقعی که تست گرفت): نتی که از پیانو می‌آید (`NoteSource.PIANO`)
+     * هرگز نباید به پیانو **فرستاده** شود. پیانو خودش آن نت را صدا داده است؛ فرستادنش
+     * به پیانو یعنی «نت دوبار زده می‌شود» — یک صدای دوبل واقعی و شنیدنی.
+     *
+     * پس برای منبع پیانو:
+     * - مقصد پیانو: هیچ کاری لازم نیست (خود پیانو صدا می‌دهد).
+     * - مقصد synth: باید پخش شود، چون پیانو نیست که صدا بدهد.
+     * - «پخش هم‌زمان» روشن + مقصد پیانو: روی synth هم پخش می‌شود (تصمیم کاربر).
      */
     fun shouldPlayFor(source: NoteSource): Boolean = when (source) {
-        NoteSource.PIANO -> synthDuplicatesPiano || target == OutputTarget.PIANO
+        // پیانو: فقط وقتی خودش صدا نمی‌دهد، یا کاربر هم‌زمان‌پخش خواسته.
+        NoteSource.PIANO -> target == OutputTarget.SYNTH || synthDuplicatesPiano
         NoteSource.SCREEN, NoteSource.MIC -> true
     }
 
-    /** زدن نت از راه مقصد فعلی. */
+    /**
+     * زدن نت از راه مقصد فعلی.
+     *
+     * سه مسیر ممکن:
+     * ۱. نت از پیانو + مقصد پیانو → **هیچ کاری**: خود پیانو صدا داده است. (این‌جا
+     *    فرستادن به پیانو صدای دوبل می‌سازد — همان باگی که تست گرفت.)
+     * ۲. نت از پیانو + هم‌زمان‌پخش روشن + مقصد پیانو → فقط روی **synth**.
+     * ۳. بقیه → مقصد فعلی.
+     */
     fun noteOn(note: Int, velocity: Int, source: NoteSource = NoteSource.SCREEN) {
         if (!shouldPlayFor(source)) return
         activeNotes.add(note)
-        val isPianoNoteMirrored = source == NoteSource.PIANO &&
-            synthDuplicatesPiano &&
-            target == OutputTarget.PIANO
-        if (isPianoNoteMirrored) {
-            synthMirrored.add(note)
-            // ترتیب عمدی: اول پیانو (صدای واقعی)، بعد synth.
-            piano?.noteOn(note, velocity)
-            synth?.noteOn(note, velocity)
+
+        if (source == NoteSource.PIANO) {
+            if (target == OutputTarget.PIANO) {
+                // مسیر ۲: خود پیانو صدا داده؛ فقط synth اضافه می‌شود.
+                synthMirrored.add(note)
+                synth?.noteOn(note, velocity)
+            } else {
+                // مسیر ۳: پیانو نیست (یا پورتش خراب است)، پس synth باید صدا بدهد.
+                synth?.noteOn(note, velocity)
+            }
             return
         }
         sinkFor(target)?.noteOn(note, velocity)
@@ -147,13 +165,14 @@ class OutputRouter(
      */
     fun noteOff(note: Int, source: NoteSource = NoteSource.SCREEN) {
         activeNotes.remove(note)
-        // اگر این نت روی synth روشن شده، حتماً روی synth رها می‌شود — حتی اگر تنظیم
-        // هم‌زمان‌پخش همین حالا خاموش شده باشد. وگرنه نت تا ابد صدا می‌دهد.
-        if (synthMirrored.remove(note)) {
-            synth?.noteOff(note)
-            piano?.noteOff(note)
+
+        // نت منبع پیانو: هرگز به پیانو فرستاده نمی‌شود (نه زدن، نه رها کردن) — پیانو
+        // خودش می‌داند کِی رها شد. فقط اگر روی synth روشن شده بود، همان را رها می‌کنیم.
+        if (source == NoteSource.PIANO) {
+            if (synthMirrored.remove(note)) synth?.noteOff(note)
             return
         }
+
         sinkFor(target)?.noteOff(note)
     }
 
@@ -167,10 +186,8 @@ class OutputRouter(
         synthMirrored.clear()
         activeNotes.clear()
         sinkFor(target)?.allNotesOff()
-        // اگر دو مسیر هم‌زمان فعال باشند، هر دو باید پاک شوند.
-        if (hadMirrored || (target == OutputTarget.PIANO && synthDuplicatesPiano)) {
-            synth?.allNotesOff()
-        }
+        // هر نتی که روی synth روشن شده بود باید همان‌جا هم پاک شود.
+        if (hadMirrored) synth?.allNotesOff()
     }
 
     /** نت‌هایی که از راه این روتر روشن‌اند (تست/عیب‌یابی). */
