@@ -46,11 +46,10 @@ class SynthTest {
         val k = (0.5 + samples.size * frequency / sampleRate).toInt()
         val omega = 2.0 * Math.PI * k / samples.size
         val coeff = 2.0 * cos(omega)
-        var s0 = 0.0
         var s1 = 0.0
         var s2 = 0.0
         for (sample in samples) {
-            s0 = sample + coeff * s1 - s2
+            val s0 = sample + coeff * s1 - s2
             s2 = s1
             s1 = s0
         }

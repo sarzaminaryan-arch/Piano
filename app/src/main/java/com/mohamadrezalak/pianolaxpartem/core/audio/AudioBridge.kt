@@ -73,7 +73,7 @@ class AudioBridge(
         // تنظیمات: بلندی و «پخش هم‌زمان».
         settings.settings
             .onEach { s ->
-                audio.volume = s.synthVolume / 100f
+                audio.setVolume(s.synthVolume / 100f)
                 val switched = router.setSynthDuplicatesPiano(s.playSynthAlongsidePiano)
                 if (switched) log.info(TAG, "Output route switched: ${router.lastSwitch}")
             }
@@ -113,7 +113,7 @@ class AudioBridge(
         if (audioStarted) return
         audioStarted = true
         audio.start()
-        audio.lastError?.let { log.warn(TAG, "Audio engine reported: $it") }
+        audio.lastError?.let { message -> log.warn(TAG, "Audio engine reported: $message") }
         log.info(TAG, audio.describe())
     }
 

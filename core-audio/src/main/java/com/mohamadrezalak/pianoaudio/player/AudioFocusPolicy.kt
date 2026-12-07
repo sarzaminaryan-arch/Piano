@@ -38,6 +38,7 @@ object AudioFocus {
     /**
      * @param currentlyPlaying آیا در این لحظه صدایی در جریان است.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun actionFor(event: AudioFocusEvent, currentlyPlaying: Boolean): AudioFocusAction = when (event) {
         // گرفتن فوکوس به‌خودی‌خود صدا تولید نمی‌کند؛ فقط اجازه می‌دهد.
         AudioFocusEvent.GAINED -> AudioFocusAction.NONE

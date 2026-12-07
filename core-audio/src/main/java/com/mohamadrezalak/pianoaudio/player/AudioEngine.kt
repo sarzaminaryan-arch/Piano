@@ -55,13 +55,16 @@ class AudioEngine(
     var spec: AudioOutputSpec? = null
         private set
 
-    /** صدای synth؛ از تنظیمات می‌آید. */
+    /** صدای synth؛ از تنظیمات می‌آید (۰..۱). */
     @Volatile
     var volume: Float = initialVolume.coerceIn(0f, 1f)
-        set(value) {
-            field = value.coerceIn(0f, 1f)
-            applyVolume()
-        }
+        private set
+
+    /** بلندی را عوض می‌کند و همان لحظه روی `AudioTrack` اعمال می‌کند. */
+    fun setVolume(value: Float) {
+        volume = value.coerceIn(0f, 1f)
+        applyVolume()
+    }
 
     private var synth: Synth? = null
     private var track: AudioTrack? = null

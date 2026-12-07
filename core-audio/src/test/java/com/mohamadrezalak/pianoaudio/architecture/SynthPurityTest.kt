@@ -58,9 +58,15 @@ class SynthPurityTest {
     fun `player layer is the only place that knows about AudioTrack`() {
         // اگر AudioTrack جای دیگری استفاده شود، جداسازی «منطق خالص / لایهٔ اندروید» شکسته است.
         val offenders = kotlinFiles(sourceRoot)
-            .filter { it.readText().contains("AudioTrack") }
-            .filterNot { it.parentFile.name == "player" }
-            .map { it.name }
+            .filter { file -> file.readText().contains("AudioTrack") }
+            .filterNot { file -> file.parentFile?.name == "player" }
+            // توضیحات فارسی باگ را «ذکر» می‌کنند؛ سنجه، ایمپورت است نه کلمه.
+            .filter { file ->
+                file.readLines().any { line ->
+                    line.startsWith("import ") && line.contains("AudioTrack")
+                }
+            }
+            .map { file -> file.name }
         assertTrue("AudioTrack فقط باید در پکیج player باشد: $offenders", offenders.isEmpty())
     }
 

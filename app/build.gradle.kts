@@ -58,6 +58,8 @@ dependencies {
     implementation(project(":core-music"))
     implementation(project(":core-log"))
     implementation(project(":core-midi"))
+    // synth خالص JVM + لایهٔ AudioTrack.
+    implementation(project(":core-audio"))
 
     val composeBom = platform(libs.compose.bom)
     implementation(composeBom)
